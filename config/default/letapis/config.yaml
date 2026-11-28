@@ -24,12 +24,17 @@ server:
   name: "letapis"               # [default]
   api_keys: []                  # [default] empty = no key required; see ONBOARDING §8 first
   cors_origins: ["*"]           # [default] any origin may call in; same section explains it
+  # loop_stall_seconds: 3.0     # [default] seconds the engine's event loop may stand still before the engine writes the stack it
+  #                             # stands in (log line `loop.stalled`); never less than 0.5; 0 = off
 
 qdrant:
   url: "http://127.0.0.1:6333"
   prefer_grpc: true             # gRPC for the data path; the URL above stays the REST address
   grpc_port: 6334               # required whenever prefer_grpc is on
   hnsw_ef: 256                  # [default] search-time graph exploration: higher = better recall, slower
+  # max_response_bytes: 67108864  # [default] the biggest answer taken from the store, 64 MiB, at most 128 MiB; a bigger one is refused
+  #                               # with an error naming the request and the size. Acts over gRPC only: with prefer_grpc: false the
+  #                               # answer is read whole and the engine says so in its log at start
 
 embeddings:
   provider: openai              # llama-server speaks the OpenAI shape (/v1/embeddings)
