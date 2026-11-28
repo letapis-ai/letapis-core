@@ -9,6 +9,59 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1128.2
+
+### A batch keeps its vectors when one of its files changes mid-write
+
+On a slow embedding model one batch can run for tens of seconds, and a file in it may be edited,
+deleted or rewritten before its vectors arrive. The engine writes the vectors of the points that
+are still there, names the ones that are gone, and moves on. The files beside the changed one get
+their vectors.
+
+- A file that was deleted leaves no record behind. A file that was rewritten is indexed again from
+  its new content by the watcher. Neither is counted as indexed in that pass, and neither is marked
+  as failed.
+- In a research scope (`deep_index`), a file whose chunks vanish while their vectors are written
+  stays unfinished: it gets no commit mark and no edges, and the next run cuts it again.
+
+### Log lines to read when something looks wrong
+
+- `indexing.embed.points_gone` names a file whose points were gone when its vectors were written,
+  and how many chunks it had. It is normal after an edit. Repeated for files you did not touch, it
+  is worth a look.
+- `store.points_deleted` is written for every removal from the store, with `reason`, `count`,
+  `scope` and `collection`. A removal nobody named shows `reason=unknown` and a `via` field with the
+  callers that led to it. Quote that line when you report a deletion you did not expect.
+- `loop.stalled` means the event loop stood still past its threshold. The line gives how late it
+  was and the stack of the code that held the loop. The same stack in several lines points at one
+  function.
+- `Watch error` and `reconcile.failed` keep their message and add `error_type` and `error_trace`.
+  The trace names the exception types and the places they were raised. It carries no messages and
+  no variable values, so it is safe to paste into a report.
+- `process.open_files_limit` is written at start with `outcome`, `before`, `after`, `hard` and
+  `wanted`. A `warning` means the system did not allow the raise, and `after` shows the limit the
+  engine stayed at.
+
+### A store answer over the size limit is refused with HTTP 502
+
+When the store's answer to one read is bigger than the engine accepts, the call returns HTTP 502
+with `error: store_response_too_large`. The body names the read (`op`) and gives its size and the
+limit, in bytes. The read is refused, not cut short, so no partial data reaches you. Ask for less:
+a narrower filter, a smaller `limit`, or fewer fields. This is not the spilled answer that
+`answer_too_large` describes. That one is a large result the engine stores for you to fetch.
+
+### Windows: a watched root that is deleted and created again is watched again
+
+When the deletion of a watched root arrives, the engine ends that watch and starts a new one on the
+directory of the same name, if it exists by then.
+
+### macOS: the engine raises its open-file limit at start
+
+A process started from launchd gets a soft limit of 256 open files, and each watched folder takes a
+share of it. At start the engine raises its own soft limit towards the hard one, up to 65536, so a
+large set of watched folders fits. If folders are still refused, the `process.open_files_limit`
+line shows what the system allowed.
+
 ## 26.1127.1
 
 **If your Qdrant is older than 1.20, update it to the latest 1.20 patch (1.20.2 at the time of this

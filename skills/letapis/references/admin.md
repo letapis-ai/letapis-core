@@ -82,6 +82,14 @@ is the question, not the index: the wrong engine, a register the material does n
 narrower than intended. Exhaust [search](search.md) before touching the corpus — it is faster and
 it is reversible.
 
+## A store answer over the size limit
+
+**HTTP 502, `store_response_too_large`.** The store answered one read with more bytes than the engine
+takes in a single read. The body names the read (`op`), the size and the limit, in bytes. The read was
+refused, so nothing partial came back, and asking again returns the same refusal. Narrow the request:
+a tighter filter, a smaller `limit`, fewer fields. It is not the spilled answer of `answer_too_large`
+([research.md](research.md)): that one is a large result the engine stores for you to fetch.
+
 ## Two failures that look like engine faults and are not
 
 **A watched clone that nobody pulls.** The engine answers from the state the files had when they
