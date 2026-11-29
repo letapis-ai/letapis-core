@@ -83,6 +83,25 @@ is replaced.
 **No score says the answer came from the right corpus** — a wrong-corpus hit scores in the same band.
 The path separates them, long before any number does.
 
+## `word_chunk` — the keyword-matched chunk riding on a file row
+
+A file row shows one chunk of the file — `chunk_text` and `chunk_index` — even
+when several of its chunks matched: the per-file merge folds the file to a
+single row, and until now the cost of the fold was only the count
+`chunks_matched`. When the keyword arm matched a chunk other than the one the
+row shows, that chunk's text disappeared from the answer — the match stayed
+visible only as a number.
+
+Such a row now also carries `word_chunk_index` and `word_chunk_text`: the
+chunk the keyword arm matched. The row's own `chunk_text`/`chunk_index` keep
+the shown chunk; the response order, the candidate set and the scoring do not
+move.
+
+The pair appears only when there is a second chunk to show: a row whose file
+matched by meaning only, or whose shown chunk is itself the keyword match,
+carries no `word_chunk_*` keys. As with the other named-scale fields, absent
+means "nothing to add", never a measured zero.
+
 ## A lone number verifies nothing — check it against its neighbour
 
 Before carrying a number out of an answer as evidence, find the other field of the same answer that
