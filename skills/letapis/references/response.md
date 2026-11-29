@@ -95,7 +95,8 @@ visible only as a number.
 Such a row now also carries `word_chunk_index` and `word_chunk_text`: the
 chunk the keyword arm matched. The row's own `chunk_text`/`chunk_index` keep
 the shown chunk; the response order, the candidate set and the scoring do not
-move.
+move. `structural_context` on such a row describes the shown chunk only — the
+keyword chunk carries none.
 
 The pair appears only when there is a second chunk to show: a row whose file
 matched by meaning only, or whose shown chunk is itself the keyword match,
