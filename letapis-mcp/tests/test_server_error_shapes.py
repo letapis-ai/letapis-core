@@ -125,7 +125,7 @@ async def test_client_shapes_503_as_unavailable_guidance():
 
     from letapis_mcp.client import letapisClient
 
-    cfg = SimpleNamespace(server=SimpleNamespace(url="http://test", api_key=None, timeout=5))
+    cfg = SimpleNamespace(server=SimpleNamespace(url="http://test", api_key=None, timeout=5, tools_ttl_seconds=30))
     c = letapisClient(cfg)
 
     def handler(request: httpx.Request) -> httpx.Response:

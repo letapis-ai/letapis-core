@@ -31,6 +31,7 @@ from typing import Any
 import pytest
 
 from letapis_mcp.client import ToolList, letapisClient
+from letapis_mcp.config import Config
 
 
 def _routing(method: str, endpoint: str) -> ToolList:
@@ -91,6 +92,8 @@ def _client_on(method: str) -> tuple[letapisClient, _RecordingTransport]:
     tool, and must not be made to.
     """
     client = letapisClient.__new__(letapisClient)
+    # A real client always carries its config; the ttl check reads it even when the answer needs none.
+    client.config = Config()
     transport = _RecordingTransport()
     client._client = transport
     client._tool_list = _routing(method, "/api/v1/pretend")

@@ -9,6 +9,7 @@ import json
 import socket
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,14 +47,24 @@ class Reply:
     code: int
     body: bytes
     content_type: str = "application/json"
+    close_after: bool = False
+    """True ends the connection after this answer is sent: the server's clean close,
+    not an answer-less drop. The client never sees a TransportError on such a socket."""
+    delay_seconds: float = 0.0
+    """Seconds the engine holds this answer before sending it — a long call given as input,
+    so a probe can overlap calls without waiting on a clock of its own."""
 
     @classmethod
-    def json(cls, code: int, value: Any) -> Reply:
-        return cls(code, json.dumps(value).encode())
+    def json(cls, code: int, value: Any, delay_seconds: float = 0.0) -> Reply:
+        return cls(code, json.dumps(value).encode(), delay_seconds=delay_seconds)
 
     @classmethod
-    def text(cls, code: int, value: str) -> Reply:
-        return cls(code, value.encode(), "text/plain")
+    def json_closing(cls, code: int, value: Any, delay_seconds: float = 0.0) -> Reply:
+        return cls(code, json.dumps(value).encode(), "application/json", True, delay_seconds)
+
+    @classmethod
+    def text(cls, code: int, value: str, delay_seconds: float = 0.0) -> Reply:
+        return cls(code, value.encode(), "text/plain", delay_seconds=delay_seconds)
 
 
 HANG = "hang"
@@ -122,9 +133,15 @@ def failing_on(path: str, failure: Any) -> Script:
 @dataclass
 class EngineDouble:
     script: Script
+    port: int = 0
+    """TCP port to bind; 0 lets the OS pick one. `start` records the port it actually got,
+    which is what a restart on the same address reads back."""
     seen: list[str] = field(default_factory=list)
     _generation: int = 0
     _release: threading.Event = field(default_factory=threading.Event)
+    _live: list[socket.socket] = field(default_factory=list)
+    """Client connections open right now; `stop` shuts them down the way a dying process would."""
+    _stopped: bool = False
 
     def go_stale(self) -> None:
         """From now on every connection opened before this moment hangs; new ones are served."""
@@ -144,6 +161,14 @@ class EngineDouble:
             def setup(self) -> None:
                 super().setup()
                 self.born = double._generation
+                double._live.append(self.connection)
+
+            def finish(self) -> None:
+                super().finish()
+                try:
+                    double._live.remove(self.connection)
+                except ValueError:
+                    pass
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -167,23 +192,41 @@ class EngineDouble:
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return
+                if action.delay_seconds:
+                    time.sleep(action.delay_seconds)
                 self.send_response(action.code)
                 self.send_header("Content-Type", action.content_type)
                 self.send_header("Content-Length", str(len(action.body)))
+                if action.close_after:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(action.body)
+                if action.close_after:
+                    self.close_connection = True
 
             do_GET = _serve
             do_POST = _serve
             do_PATCH = _serve
             do_DELETE = _serve
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         self._server.daemon_threads = True
+        self.port = self._server.server_address[1]
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
         self._release.set()
+        # A live keep-alive connection keeps its handler thread blocked in readline, and
+        # `server_close` joins threads; shutting the sockets down is what lets the double
+        # die while the proxy still holds them — the observable half of a real restart.
+        for connection in list(self._live):
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         self._server.shutdown()
         self._server.server_close()
 
@@ -197,14 +240,17 @@ def unused_url() -> str:
 
 
 def write_config(
-    home: Path, url: str, clear_cache: bool = True, timeout: float = PROXY_TIMEOUT
+    home: Path, url: str, clear_cache: bool = True, timeout: float = PROXY_TIMEOUT,
+    tools_ttl: float | None = None,
 ) -> Path:
     cache = home / "cache"
     config = home / "config.yaml"
+    ttl_line = f"  tools_ttl_seconds: {tools_ttl}\n" if tools_ttl is not None else ""
     config.write_text(
         "server:\n"
         f"  url: {url}\n"
         f"  timeout: {timeout}\n"
+        f"{ttl_line}"
         "paths:\n"
         "  fetch:\n"
         f"    cache_dir: {cache}\n"

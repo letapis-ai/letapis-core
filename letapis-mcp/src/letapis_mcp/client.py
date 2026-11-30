@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import re
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,6 +55,8 @@ class ToolList:
     """The engine's definitions that can be called, in the engine's order, one per name."""
     routes: dict[str, tuple[str, str]]
     """name -> (method, endpoint), for exactly the definitions in `tools`."""
+    fetched_at: float = 0.0
+    """When this list was loaded; its expiry is this plus the holder's `server.tools_ttl_seconds`."""
 
     @classmethod
     def from_answer(cls, answer: Any) -> ToolList:
@@ -77,13 +80,24 @@ class ToolList:
         if not kept:
             raise EngineUnusable("empty-tool-list", "no tool carries a name and an endpoint")
         routes = {n: (t.get("method", "POST"), t["endpoint"]) for n, t in kept.items()}
-        return cls(tuple(kept.values()), routes)
+        return cls(tuple(kept.values()), routes, time.monotonic())
 
     def schema(self, name: str) -> dict[str, Any]:
         for tool in self.tools:
             if tool.get("name") == name:
                 return tool.get("inputSchema") or {}
         return {}
+
+    def is_fresh(self, ttl_seconds: float) -> bool:
+        """Whether the list may still be served at `ttl_seconds` after it was loaded.
+
+        A list with no stamp (`fetched_at` left at 0) never expires: the stamp comes from
+        `from_answer`, so only answers loaded from the engine carry an age — lists built by
+        hand stay exactly as server-side code has always treated them.
+        """
+        if not self.fetched_at:
+            return True
+        return time.monotonic() - self.fetched_at <= ttl_seconds
 
 
 def _coerce_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> dict[str, Any]:
@@ -278,9 +292,11 @@ class letapisClient:
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Call the engine's tool `name`, routed by the same tool list the agent is shown.
 
-        A name missing from that list asks the engine for a fresh one once: an earlier
-        answer may have been incomplete, and the list is otherwise kept until the
-        connection fails.
+        A name missing from the cached list asks the engine for a fresh one once: an earlier
+        answer may have been incomplete. Reloading a list whose term has merely expired is
+        not this call's business: `server.after_answer` does it once the answer is produced,
+        so a failing reload can never replace an answer the engine already gave (121.4 R1,
+        round 2 — before this, `refresh_after` here made the answer wait for the list).
         """
         try:
             before = self._tool_list
@@ -370,9 +386,8 @@ class letapisClient:
                 # future call get a fresh connection — the fix for the manual-/mcp-reconnect
                 # incident. Recreate is side-effect-free; only the retry is gated.
                 await self._reset_pool()
-                if isinstance(e, httpx.ConnectError):
-                    # The tool list may be stale after a reconnect — reload on next need.
-                    self.forget_tool_list()
+                # Any dead socket can hide a restarted core answering a different set.
+                self.forget_tool_list()
                 if attempt + 1 < attempts:
                     continue
                 if retry_safe:

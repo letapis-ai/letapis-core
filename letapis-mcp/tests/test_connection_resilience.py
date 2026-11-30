@@ -25,7 +25,7 @@ from letapis_mcp.client import ToolList, letapisClient
 
 def _cfg():
     return SimpleNamespace(
-        server=SimpleNamespace(url="http://test", api_key=None, timeout=5)
+        server=SimpleNamespace(url="http://test", api_key=None, timeout=5, tools_ttl_seconds=30)
     )
 
 

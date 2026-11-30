@@ -40,6 +40,13 @@ REVIEWED_SERVER_STATE = {
     # The host's connection, kept so a notification can leave outside a request. One
     # proxy serves one host; the session carries no caller's data, only where to write.
     "_session": "the host's connection, written to when the tool list changed",
+    # The `subscriptions/listen` fan-out of the 2026-07-28 wire: the open streams of
+    # this server and the events already queued on them. The one event kind it ever
+    # carries is «list the tools again» — the content comes from the engine's answer to
+    # the listing the notification triggers, never from here. No handler consults it to
+    # decide whether to run a call or what to return: routing for the notification,
+    # never a permission about a caller.
+    "_subscriptions": "open listen streams and their queued change-events",
 }
 
 #: The same, one layer down. `_tool_list` is one answer of `GET /api/v1/tools`: the

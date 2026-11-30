@@ -42,6 +42,8 @@ class ServerConfig:
     timeout: int = 60
     engine_poll_seconds: float = 5.0
     """How often the proxy asks the engine again while the agent is shown the outage surface."""
+    tools_ttl_seconds: float = 30.0
+    """How long a loaded tool list may be served; after it the next call reloads it (0 = always expired)."""
 
 
 @dataclass
@@ -137,6 +139,9 @@ class Config:
                 server_data.get("api_key", config.server.api_key)
             )
             config.server.timeout = server_data.get("timeout", config.server.timeout)
+            config.server.tools_ttl_seconds = server_data.get(
+                "tools_ttl_seconds", config.server.tools_ttl_seconds
+            )
 
         # Paths config
         if "paths" in data:

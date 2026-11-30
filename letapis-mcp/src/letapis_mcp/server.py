@@ -17,15 +17,17 @@ from mcp.server import ServerRequestContext
 from mcp.server.lowlevel import NotificationOptions, Server
 from mcp.server.models import InitializationOptions
 from mcp.server.session import ServerSession
+from mcp.server.subscriptions import InMemorySubscriptionBus, ListenHandler
+from mcp.shared.subscriptions import ToolsListChanged
 
-from letapis_mcp import journal
+from letapis_mcp import journal, tasks
 from letapis_mcp.answers import (
     describe,
     engine_failure,
     log_fields,
     outcome_of,
 )
-from letapis_mcp.client import letapisClient
+from letapis_mcp.client import ToolList, letapisClient
 from letapis_mcp.config import Config
 from letapis_mcp.paths import PathHandler
 
@@ -222,9 +224,102 @@ async def tool_surface(client: Any, url: str) -> list[types.Tool]:
         ]
 
 
+async def after_answer(
+    client: Any, result: dict[str, Any], via: str, stale: ToolList | None
+) -> None:
+    """Everything that follows an engine answer, in one place (121.4 R1, round 2).
+
+    The three rules each handler used to carry its own copy of live here: forget a list the
+    answer says is dead, replace it when its term is over, announce the set the client is
+    shown. The step runs after the answer is in hand, so a reload that fails is journaled and
+    silent and can never replace the answer the engine gave (finding 1), and it runs for every
+    handler that reads the engine — `tools/call`, `tasks/get`, `tasks/cancel` — so a change
+    learned while polling a task is announced too (finding 2).
+
+    `result` is the answer the handler will return; `via` names the call it answers, which is
+    what the journal records when the reload itself fails; `stale` is the list that call routed
+    by, or `None` when the route had none to age (the status probe and the file fetch). Passing
+    the list itself, instead of asking the client for its current one, is what keeps the rule
+    «one reload per expired list» true for calls made around the same expiry: the second caller
+    finds its stale list already replaced and asks nothing.
+    """
+    if result.get("status") in ("unavailable", "engine_error"):
+        client.forget_tool_list()
+    if stale is not None:
+        config = getattr(client, "config", None)
+        if config is not None and not stale.is_fresh(config.server.tools_ttl_seconds):
+            try:
+                # One reload per stale list, however many callers find it expired: the client
+                # joins a load in flight and returns the current list when the stale one was
+                # already replaced.
+                await client.reload_tool_list(stale)
+            except Exception as e:
+                outcome = outcome_of(e)
+                if outcome is None:
+                    raise
+                journal.record(_url(), f"list refresh via {via}", log_fields(outcome))
+                return
+    await announce_if_changed()
+
+
+async def get_task(client: Any, task_id: str) -> dict[str, Any]:
+    """The engine's record for `task_id`, read through the one route every handler shares.
+
+    `tasks/get` and `tasks/cancel` used to repeat the `get_operation` call inline, each with
+    its own idea of what an answer means; `tools/call` had the third copy inside
+    `answer_call`. One function now, so the record and the tool list it was routed by are
+    always the pair the client holds (121.4 R1, round 2).
+    """
+    return await answer_call(
+        client, _url(), "get_operation", {"operation_id": task_id}, via=f"tasks/get {task_id}"
+    )
+
+
+async def answer_call(
+    client: Any,
+    url: str,
+    name: str,
+    arguments: dict[str, Any],
+    via: str | None = None,
+) -> dict[str, Any]:
+    """What the agent hears for calling the engine's tool `name`, plus the step after it.
+
+    The route itself: ask the engine through the list the client keeps, shape the answer
+    (search results gain local paths), and hand the finished answer to `after_answer`, which
+    forgets, refreshes and announces. `via` names the call for the journal and defaults to the
+    tool call the name implies, so `tasks_get` can say so.
+    """
+    stale = client.kept_tool_list()
+    try:
+        result = await client.call_tool(name, arguments)
+        # Transform search results to add local paths
+        if name in ("search", "vector_search_nodes"):
+            result = _transform_search_results(result)
+    except Exception as e:
+        outcome = outcome_of(e)
+        if outcome is None:
+            result = {
+                "status": "error",
+                "message": (
+                    f"Unexpected proxy error calling letapis-core for '{name}': {e}. "
+                    "Retry once; if it persists, report it to the user instead of "
+                    "falling back to manual search."
+                ),
+            }
+        else:
+            journal.record(url, f"call {name}", log_fields(outcome))
+            # Only a call the client did not retry raises a transport error, and such a call
+            # may have started work the engine is still doing.
+            result = engine_failure(
+                outcome, url=url, asked_for=f"'{name}'", may_still_run=True
+            )
+    await after_answer(client, result, via or f"tools/call {name}", stale)
+    return result
+
+
 async def call_tool(
     ctx: ServerRequestContext, params: types.CallToolRequestParams
-) -> types.CallToolResult:
+) -> types.CallToolResult | dict[str, Any]:
     """Handle tool calls by proxying to letapis-core REST API."""
     _keep_session(ctx)
     name, arguments = params.name, params.arguments or {}
@@ -233,18 +328,88 @@ async def call_tool(
     # Success-shaped: an expected/recoverable state must not be
     # isError — early isError teaches the agent to abandon letapis entirely.
     if name == "letapis_status":
+        # The probe asks the engine now and keeps nothing to age, so its own answer goes to
+        # `after_answer` with `stale=None`: forget if the engine is down, announce if the set
+        # it reported differs from what was shown.
         result = await engine_status(get_client(), _url())
+        await after_answer(get_client(), result, f"tools/call {name}", None)
     elif name == "fetch_file":
         result = await fetch_into_cache(get_client(), get_paths(), _url(), arguments)
+        await after_answer(get_client(), result, f"tools/call {name}", None)
     else:
+        # `answer_call` is the route and runs the step; the forget rule lives in one place.
         result = await answer_call(get_client(), _url(), name, arguments)
-    if result.get("status") in ("unavailable", "engine_error"):
-        get_client().forget_tool_list()
-    await announce_if_changed()
+    # 121.3: a call that asked for a task and started an engine operation answers with the
+    # CreateTaskResult instead of the `running` body; the task id is the operation id, so
+    # `tasks/get` below reads the same record without any proxy-side storage.
+    if tasks.task_requested(ctx.meta, ctx.protocol_version):
+        as_task = tasks.create_task(result)
+        if as_task is not None:
+            return as_task
     return _to_call_result(result)
 
 
-server = Server("letapis", on_list_tools=list_tools, on_call_tool=call_tool)
+_subscriptions = InMemorySubscriptionBus()
+"""Every `subscriptions/listen` stream the proxy serves fans out from this bus.
+
+The 2026-07-28 wire allows no bare change notification on the connection (the SDK's
+`server/connection.py` discards one with a debug log); the spec's only route to a v2
+client is the listen stream it opened, and the bus is what carries it.
+"""
+
+server = Server(
+    "letapis",
+    on_list_tools=list_tools,
+    on_call_tool=call_tool,
+    on_subscriptions_listen=ListenHandler(_subscriptions),
+)
+
+# 121.3: the tasks extension is advertised through the server's extension map, and its
+# methods are served from the engine's operation data (`task_id := operation_id`).
+server.extensions[tasks.TASK_EXTENSION_ID] = {}
+
+
+# R1 decision: `tasks/result` is not a method of the 2026-07-28 revision (the methods are
+# tasks/get, tasks/update, tasks/cancel) — the route is dropped; `tasks/get` carries the result.
+async def tasks_get(ctx: ServerRequestContext, params: types.GetTaskRequestParams) -> dict[str, Any]:
+    """`tasks/get`: the contract `GetTaskResult` read off the engine's record; an unknown id
+    answers as a JSON-RPC error, not as a failed task (the engine's 404 is the source).
+
+    The record comes from `get_task`, the route every handler shares, so the step that follows
+    an answer — forget, refresh, announce — runs here too: before round 2 `tasks/get` had no
+    announce at all, and a set change learned while polling a task was never told (finding 2).
+    The session is kept from this request, the way `tools/call` keeps it: the notification has
+    to reach the client that asked, not whichever one the last tool call came from.
+    """
+    _keep_session(ctx)
+    return tasks.get_task(params.task_id, await get_task(get_client(), params.task_id))
+
+
+async def tasks_cancel(
+    ctx: ServerRequestContext, params: types.CancelTaskRequestParams
+) -> dict[str, Any]:
+    """`tasks/cancel`: the contract's empty acknowledgement after the engine confirms.
+
+    The record is read first (R1 decision): a finished operation is not sent to
+    `cancel_operation` — its task stays completed/failed — and `cancelling` surfaces through
+    `tasks/get` as `working`, never as a premature `cancelled`. Both engine reads go through
+    the shared route, so each carries the step after its answer (finding 2).
+    """
+    answer = await get_task(get_client(), params.task_id)
+    task = tasks.task_for_answer(params.task_id, answer)
+    if task["status"] in ("working", "input_required"):
+        await answer_call(
+            get_client(),
+            _url(),
+            "cancel_operation",
+            {"operation_id": params.task_id},
+            via=f"tasks/cancel {params.task_id}",
+        )
+    return tasks.cancel_ack()
+
+
+server.add_request_handler("tasks/get", types.GetTaskRequestParams, tasks_get)
+server.add_request_handler("tasks/cancel", types.CancelTaskRequestParams, tasks_cancel)
 
 
 async def announce_if_changed() -> None:
@@ -266,7 +431,12 @@ async def announce_if_changed() -> None:
     # fails, because a surface the host was never told about is still unshown.
     previous, _shown = _shown, surface
     try:
+        # Two channels, one per protocol era: the session write is how a handshake-era
+        # client is told (and the SDK discards it on a 2026-07-28 connection, without
+        # raising); the bus publish is the only route that wire allows, delivering the
+        # event to every `subscriptions/listen` stream this server serves.
         await _session.send_tool_list_changed()
+        await _subscriptions.publish(ToolsListChanged())
     except BaseException:
         _shown = previous
         raise
@@ -311,33 +481,6 @@ async def engine_status(client: Any, url: str) -> dict[str, Any]:
             "are listed in this session now. Call the tool you needed."
         ),
     }
-
-
-async def answer_call(
-    client: Any, url: str, name: str, arguments: dict[str, Any]
-) -> dict[str, Any]:
-    """What the agent hears for calling the engine's tool `name`."""
-    try:
-        result = await client.call_tool(name, arguments)
-        # Transform search results to add local paths
-        if name in ("search", "vector_search_nodes"):
-            result = _transform_search_results(result)
-        return result
-    except Exception as e:
-        outcome = outcome_of(e)
-        if outcome is None:
-            return {
-                "status": "error",
-                "message": (
-                    f"Unexpected proxy error calling letapis-core for '{name}': {e}. "
-                    "Retry once; if it persists, report it to the user instead of "
-                    "falling back to manual search."
-                ),
-            }
-        journal.record(url, f"call {name}", log_fields(outcome))
-        # Only a call the client did not retry raises a transport error, and such a call
-        # may have started work the engine is still doing.
-        return engine_failure(outcome, url=url, asked_for=f"'{name}'", may_still_run=True)
 
 
 def _core_unavailable_result(reason: str = "connection refused") -> dict[str, Any]:

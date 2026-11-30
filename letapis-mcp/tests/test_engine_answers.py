@@ -149,7 +149,7 @@ def test_an_error_of_the_proxy_itself_is_not_the_engines(error):
 
 
 async def _client_over(handler) -> letapisClient:
-    cfg = SimpleNamespace(server=SimpleNamespace(url=URL, api_key=None, timeout=5))
+    cfg = SimpleNamespace(server=SimpleNamespace(url=URL, api_key=None, timeout=5, tools_ttl_seconds=30))
     client = letapisClient(cfg, transport=httpx.MockTransport(handler))
     await client.start()
     return client
