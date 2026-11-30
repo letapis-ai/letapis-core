@@ -130,15 +130,15 @@ async def test_a_working_method_carries_the_arguments(method):
     assert _delivered(payload) == ARGS
 
 
-# --- the method that used to lose them ---------------------------------------
+# --- `DELETE`: the route that takes no body by default ------------------------
 
 
 @pytest.mark.asyncio
 async def test_delete_carries_its_arguments_too():
-    """What the work is for: arguments go out on `DELETE` as well.
+    """Arguments go out on `DELETE` as well.
 
-    Before the fix the call went as `client.delete(endpoint)` — no body, no params —
-    and `scope_id` with `reason` vanished while the answer came back successful.
+    `client.delete(endpoint)` takes no body and no params, so `scope_id` with `reason`
+    would vanish while the answer still comes back successful.
     """
     client, transport = _client_on("DELETE")
 

@@ -1,13 +1,12 @@
 """A call the engine answered successfully stays answered when the list reload fails.
 
-R1 FAIL, finding 1: at `8a136f2` the reload of an expired list runs inside the same `try` as
+Without the fix, the reload of an expired list runs inside the same `try` as
 the tool request (client.py:377-381), so a `GET /api/v1/tools` that fails after the engine
 already answered replaces the answer with a failure for that tool — for a long operation the
-agent loses the very record it was given. The stage's own reproduction is quoted in the
-review: expired list → successful tool answer → the engine's list endpoint starts failing →
-the success is gone.
+agent loses the very record it was given. The reproduction: expired list → successful tool
+answer → the engine's list endpoint starts failing → the success is gone.
 
-Round 2 moves the reload out of the call path into the step that follows the answer, with its
+The fix moves the reload out of the call path into the step that follows the answer, with its
 own failure handling: the answer is produced first, and a step that fails is journaled and
 silent. The pair — a refresh that succeeds and announces the new set — is
 `test_new_tools_are_announced_when_they_arrive.py::test_an_engine_restarted_with_a_new_tool_is_announced_on_the_next_call`.

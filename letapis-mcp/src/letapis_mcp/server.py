@@ -227,14 +227,14 @@ async def tool_surface(client: Any, url: str) -> list[types.Tool]:
 async def after_answer(
     client: Any, result: dict[str, Any], via: str, stale: ToolList | None
 ) -> None:
-    """Everything that follows an engine answer, in one place (121.4 R1, round 2).
+    """Everything that follows an engine answer, in one place.
 
-    The three rules each handler used to carry its own copy of live here: forget a list the
+    The three rules live here, in one copy instead of one per handler: forget a list the
     answer says is dead, replace it when its term is over, announce the set the client is
     shown. The step runs after the answer is in hand, so a reload that fails is journaled and
-    silent and can never replace the answer the engine gave (finding 1), and it runs for every
+    silent and can never replace the answer the engine gave, and it runs for every
     handler that reads the engine — `tools/call`, `tasks/get`, `tasks/cancel` — so a change
-    learned while polling a task is announced too (finding 2).
+    learned while polling a task is announced too.
 
     `result` is the answer the handler will return; `via` names the call it answers, which is
     what the journal records when the reload itself fails; `stale` is the list that call routed
@@ -265,10 +265,8 @@ async def after_answer(
 async def get_task(client: Any, task_id: str) -> dict[str, Any]:
     """The engine's record for `task_id`, read through the one route every handler shares.
 
-    `tasks/get` and `tasks/cancel` used to repeat the `get_operation` call inline, each with
-    its own idea of what an answer means; `tools/call` had the third copy inside
-    `answer_call`. One function now, so the record and the tool list it was routed by are
-    always the pair the client holds (121.4 R1, round 2).
+    One function answers `tools/call`, `tasks/get` and `tasks/cancel` alike, so the record
+    and the tool list it was routed by are always the pair the client holds.
     """
     return await answer_call(
         client, _url(), "get_operation", {"operation_id": task_id}, via=f"tasks/get {task_id}"
@@ -339,7 +337,7 @@ async def call_tool(
     else:
         # `answer_call` is the route and runs the step; the forget rule lives in one place.
         result = await answer_call(get_client(), _url(), name, arguments)
-    # 121.3: a call that asked for a task and started an engine operation answers with the
+    # A call that asked for a task and started an engine operation answers with the
     # CreateTaskResult instead of the `running` body; the task id is the operation id, so
     # `tasks/get` below reads the same record without any proxy-side storage.
     if tasks.task_requested(ctx.meta, ctx.protocol_version):
@@ -364,21 +362,21 @@ server = Server(
     on_subscriptions_listen=ListenHandler(_subscriptions),
 )
 
-# 121.3: the tasks extension is advertised through the server's extension map, and its
+# The tasks extension is advertised through the server's extension map, and its
 # methods are served from the engine's operation data (`task_id := operation_id`).
 server.extensions[tasks.TASK_EXTENSION_ID] = {}
 
 
-# R1 decision: `tasks/result` is not a method of the 2026-07-28 revision (the methods are
+# `tasks/result` is not a method of the 2026-07-28 revision (the methods are
 # tasks/get, tasks/update, tasks/cancel) — the route is dropped; `tasks/get` carries the result.
 async def tasks_get(ctx: ServerRequestContext, params: types.GetTaskRequestParams) -> dict[str, Any]:
     """`tasks/get`: the contract `GetTaskResult` read off the engine's record; an unknown id
     answers as a JSON-RPC error, not as a failed task (the engine's 404 is the source).
 
     The record comes from `get_task`, the route every handler shares, so the step that follows
-    an answer — forget, refresh, announce — runs here too: before round 2 `tasks/get` had no
-    announce at all, and a set change learned while polling a task was never told (finding 2).
-    The session is kept from this request, the way `tools/call` keeps it: the notification has
+    an answer — forget, refresh, announce — runs here too, and a set change learned while
+    polling a task reaches the client as it would from any other call. The session is kept
+    from this request, the way `tools/call` keeps it: the notification has
     to reach the client that asked, not whichever one the last tool call came from.
     """
     _keep_session(ctx)
@@ -390,10 +388,10 @@ async def tasks_cancel(
 ) -> dict[str, Any]:
     """`tasks/cancel`: the contract's empty acknowledgement after the engine confirms.
 
-    The record is read first (R1 decision): a finished operation is not sent to
+    The record is read first: a finished operation is not sent to
     `cancel_operation` — its task stays completed/failed — and `cancelling` surfaces through
     `tasks/get` as `working`, never as a premature `cancelled`. Both engine reads go through
-    the shared route, so each carries the step after its answer (finding 2).
+    the shared route, so each carries the step after its answer.
     """
     answer = await get_task(get_client(), params.task_id)
     task = tasks.task_for_answer(params.task_id, answer)
@@ -614,8 +612,7 @@ def _transform_search_results(result: dict[str, Any]) -> dict[str, Any]:
     `local_path_source`. They are different facts: a mapping is the head's own tree,
     openable without this proxy at all; a cache hit is a copy downloaded earlier and
     possibly stale. Fused into one string, `local_path` meant «somewhere local» and a
-    head could not tell live source from an old download — the same fusion that let the
-    cache read as a permission for three review rounds.
+    head could not tell live source from an old download.
     """
     paths = get_paths()
     if "results" in result:

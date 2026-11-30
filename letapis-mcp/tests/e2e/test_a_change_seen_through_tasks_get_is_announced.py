@@ -1,6 +1,6 @@
 """A set change the proxy learns while answering `tasks/get` is announced to that client.
 
-R1 FAIL, finding 2: `tasks_get` (server.py:263 at `8a136f2`) reads the engine's record through
+`tasks_get` reads the engine's record through
 `client.call_tool("get_operation", ...)` and returns it. The expired list is reloaded by that
 call, so the proxy learns the new set here — but the notification lives in the tool-call
 handler (`server.py:243`), which `tasks/get` bypasses. The agent polling a long operation

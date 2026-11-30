@@ -21,7 +21,7 @@ class Session:
 
 def context() -> Any:
     # `meta` and `protocol_version` are fields the SDK's context always carries; the
-    # 121.3 tasks branch reads them, so the fixture gains them as the real context has.
+    # The tasks branch reads them, so the fixture gains them as the real context has.
     return SimpleNamespace(session=Session(), meta=None, protocol_version="2025-11-25")
 
 

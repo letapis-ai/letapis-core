@@ -1,13 +1,12 @@
-"""Two different answers stop arriving as one (69.1, round 5 tail).
+"""Two different answers stop arriving as one.
 
 `resolve_path` fused «this engine path IS my path on disk» with «I downloaded this file
 once», and returned a bare string either way. Nothing in the answer said which had
 happened.
 
-**That fusion is not a tidiness complaint — it is how the leak of round 3 survived
-three review rounds.** While both answers looked identical, the argument «nothing enters
-the cache without the engine granting a read» read as an argument about BOTH, and the
-half it was false about was the half nobody could see.
+**That fusion is not a tidiness complaint.** While both answers looked identical, the
+argument «nothing enters the cache without the engine granting a read» read as an
+argument about BOTH, and the half it was false about was the half nobody could see.
 
 The two facts differ in what a reader may conclude:
 
@@ -115,7 +114,6 @@ class TestTheSearchAnswerSaysWhichOne:
     def test_the_search_answer_prefers_the_mapping(self, tmp_path: Path):
         """When both answer, the head's own tree wins — and the answer says so.
 
-        This is the priority `resolve_path` used to hold, moved to where it is visible.
         It is the right way round: the mapping is the file as it is NOW on the head's
         disk, the cache is what the proxy downloaded at some earlier moment. Preferring
         the cache would hand a head a stale copy of a file it is editing.

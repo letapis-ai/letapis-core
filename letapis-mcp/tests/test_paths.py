@@ -141,12 +141,11 @@ class TestPathCache:
 
 
 class TestPathResolution:
-    """The two local answers, asked apart (69.1, round-5 tail).
+    """The two local answers, asked apart.
 
-    These three used to test `resolve_path`, which answered «mapped, cached or
-    original» as one bare string. The fusion is gone, so what they pinned is asked of
-    the two methods that replaced it — and the PRIORITY they pinned moved with it, to
-    the caller, where it is now visible in the answer instead of buried in a helper.
+    Mapping and cache are two answers; the tests ask each of the method that gives it,
+    and the PRIORITY between them is now visible in the answer instead of buried in a
+    helper.
     """
 
     def test_mapping_and_cache_answer_independently(self, tmp_path: Path) -> None:
@@ -174,7 +173,6 @@ class TestPathResolution:
         )
 
     def test_the_cache_answers_when_no_mapping_matches(self, tmp_path: Path) -> None:
-        """Formerly `test_resolve_falls_back_to_cache`."""
         config = Config()
         config.paths.mapping = []
         config.paths.fetch.cache_dir = tmp_path / "cache"
@@ -188,11 +186,9 @@ class TestPathResolution:
         )
 
     def test_neither_answers_for_an_unknown_path(self, tmp_path: Path) -> None:
-        """Formerly `test_resolve_returns_original_if_no_match`.
-
-        `None` rather than the path echoed back, and that is the improvement: the old
-        answer returned the remote path itself, so «I have no local copy» and «the local
-        copy happens to sit at the same name» were the same string.
+        """`None` rather than the path echoed back, and that is the improvement: the
+        remote path itself answering «I have no local copy» and «the local copy happens
+        to sit at the same name» must not be the same string.
         """
         config = Config()
         config.paths.mapping = []

@@ -1,15 +1,15 @@
-"""The tasks surface (121.3): what a task-augmented call answers and what the `tasks/*` methods read.
+"""The tasks surface: what a task-augmented call answers and what the `tasks/*` methods read.
 
-Tasks exist on the 2026-07-28 wire only — the `io.modelcontextprotocol/tasks` extension
-(the R1 decision): on 2025-11-25 `params.task` does not turn an answer into a task, and no
-client of ours sends that form, so the field is read nowhere and legacy answers stay inline.
+Tasks exist on the 2026-07-28 wire only — the `io.modelcontextprotocol/tasks` extension:
+on 2025-11-25 `params.task` does not turn an answer into a task, and no client of ours
+sends that form, so the field is read nowhere and legacy answers stay inline.
 
-A task's whole state is the engine's operation record, and the task id IS the operation id
-(the stage's decision): nothing is stored proxy-side, so a task survives a proxy restart and
-every answer is the engine's own account. The answer shapes are spelled out in dicts named
-by the contract (`taskId`, `createdAt`, `lastUpdatedAt`, `ttlMs`, `pollIntervalMs`) rather
-than through the SDK's 2025-typed results, whose aliases (`ttl`, `pollInterval`) and missing
-`result`/`error` fields are the R1 defect this closes.
+A task's whole state is the engine's operation record, and the task id IS the operation id:
+nothing is stored proxy-side, so a task survives a proxy restart and every answer is the
+engine's own account. The answer shapes are spelled out in dicts named by the contract
+(`taskId`, `createdAt`, `lastUpdatedAt`, `ttlMs`, `pollIntervalMs`) rather than through the
+SDK's 2025-typed results, whose aliases (`ttl`, `pollInterval`) and missing `result`/`error`
+fields would answer a 2026 call in 2025 shape.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ _CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities"
 #: The spec's default when a task answers without one; also inside Claude Code's clamp range.
 _POLL_INTERVAL_MS = 2000
 
-#: The only wire tasks exist on (R1 decision); 2025-11-25 answers inline.
+#: The only wire tasks exist on; 2025-11-25 answers inline.
 _MODERN_PROTOCOL_VERSIONS = frozenset({"2026-07-28"})
 
 #: Statuses that answer about an existing operation without starting one: the id they carry
@@ -54,7 +54,7 @@ def task_requested(meta: types.RequestParamsMeta | None, protocol_version: str |
 
     On the 2026-07-28 wire the ask is the extension named under
     `_meta["io.modelcontextprotocol/clientCapabilities"]`. Any other revision — 2025-11-25
-    included — answers inline: its `params.task` field is not read (stage decision, R1).
+    included — answers inline: its `params.task` field is not read.
     """
     if protocol_version not in _MODERN_PROTOCOL_VERSIONS:
         return False
@@ -64,15 +64,15 @@ def task_requested(meta: types.RequestParamsMeta | None, protocol_version: str |
 
 def unknown_task_error() -> MCPError:
     """-32602 with the contract's own wording: an id the engine has no record of is an
-    error, not a failed task (stage decision; `get_operation`'s 404 is the source)."""
+    error, not a failed task (`get_operation`'s 404 is the source)."""
     return MCPError(code=-32602, message="Failed to retrieve task: Task not found")
 
 
 def _task_fields(task_id: str, operation: dict[str, Any]) -> dict[str, Any]:
     """The Task fields of a contract answer, read off the operation record.
 
-    `createdAt`/`lastUpdatedAt` come from the record, not from the moment of the question
-    (R1 Major on the moving clock): the engine sends no `started_at` in `get_operation`, so
+    `createdAt`/`lastUpdatedAt` come from the record, not from the moment of the question:
+    the engine sends no `started_at` in `get_operation`, so
     creation is reconstructed as `now - elapsed_seconds`; a call that only just started
     answers with the same now for both. `ttlMs` is null: retention is the engine's journal
     (last 500 records, lost at restart), not a promise the proxy can hold for an hour.
@@ -161,5 +161,5 @@ def get_task(task_id: str, answer: dict[str, Any]) -> dict[str, Any]:
 def cancel_ack() -> dict[str, Any]:
     """The `tasks/cancel` answer: `CancelTaskResult = Result` — the contract's empty
     acknowledgement. It carries no task fields: the task's state is read through `tasks/get`,
-    so the ack cannot lie about what the engine is doing (R1 Major on `cancelling` → `cancelled`)."""
+    so the ack cannot lie about what the engine is doing."""
     return {"resultType": "complete"}

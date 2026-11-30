@@ -1,7 +1,7 @@
-"""Tasks on the 2026-07-28 wire (121.3 closing round): every answer shape is asserted against
+"""Tasks on the 2026-07-28 wire: every answer shape is asserted against
 the contract text, not against our code.
 
-Contract quotes (ext-tasks specification 2026-07-28, the file named in the R1 review):
+Contract quotes (ext-tasks specification 2026-07-28):
 - Task fields: `"taskId: string"`, `"status: \"working\" | \"input_required\" | \"completed\"
   | \"cancelled\" | \"failed\""`, `"createdAt: string"`, `"lastUpdatedAt: string"`,
   `"ttlMs: number | null"` mandatory; `"statusMessage?"`, `"pollIntervalMs?"` optional.
@@ -170,7 +170,7 @@ async def test_cancel_of_a_running_operation_is_an_empty_ack_and_the_task_stays_
     assert ack["resultType"] == "complete", ack
     got = session.request("tasks/get", {"taskId": OP_ID, "_meta": session.meta(TASKS_EXT)})["result"]
     session.close()
-    # decision: the engine's `cancelling` maps to `working`, not `cancelled`
+    # the engine's `cancelling` maps to `working`, not `cancelled`
     assert got["status"] == "working", got
     assert f"/api/v1/operations/{OP_ID}/cancel" in double.seen
 
@@ -184,7 +184,7 @@ async def test_cancel_of_a_finished_operation_leaves_the_task_completed(tmp_path
     ack = session.request("tasks/cancel", {"taskId": OP_ID, "_meta": session.meta(TASKS_EXT)})["result"]
     got = session.request("tasks/get", {"taskId": OP_ID, "_meta": session.meta(TASKS_EXT)})["result"]
     session.close()
-    # decision: an operation that already finished keeps its task as completed/failed — a
+    # an operation that already finished keeps its task as completed/failed — a
     # cancel does not rewrite what happened — and a finished op is not sent to cancel_operation
     # (the `_meta` allowance is the same as in the running-cancel probe: the SDK's standard
     # result envelope, not a task field)

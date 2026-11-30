@@ -7,9 +7,7 @@ same address with one tool added. The agent's next call then meets a dead keep-a
 only on `ConnectError`) — so the hypothesis says the call succeeds on a rebuilt pool while
 the list stays as it was and nothing is announced.
 
-Run history: at `b0e8941` the first probe was red (`db75ea4`), and the plain forget-on-error
-fix left it red (`0f93a2f`, reason in the IMPL: httpcore recovers clean closes without an
-error). The branch now carries the revised decision — the list has a ttl (`server.
+The branch now carries the revised decision — the list has a ttl (`server.
 tools_ttl_seconds`, default 30 s) and an expired list is reloaded behind the call that
 follows it — and the four entries here cover the decision's own pairings: the ttl is set by
 input (`tools_ttl`), never by waiting: `0` for the probes that must see the list expired,

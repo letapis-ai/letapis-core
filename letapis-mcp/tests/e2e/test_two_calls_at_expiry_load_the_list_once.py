@@ -1,11 +1,10 @@
 """Two calls on one expired list reload it once, not twice.
 
-R1 ADVISORY: `refresh_after` (client.py:305-308 at `8a136f2`) is decided before the tool
-request is sent and the reload runs after the answer, so the number of `GET /api/v1/tools`
-for one expiry depends on how the calls end — a call that answers while another is still
-waiting never sees the other's reload and asks again. Round 2 moves the decision onto the
-route the call actually took, where `reload_tool_list` already keeps one reload per stale
-list, so the count stops depending on ordering.
+`refresh_after` is decided before the tool request is sent and the reload runs after the
+answer, so a single expiry's count of `GET /api/v1/tools` depends on how the calls end —
+a call that answers while another is still waiting never sees the other's reload and asks
+again. The decision lives on the route the call actually took, where `reload_tool_list`
+already keeps one reload per stale list, so the count stops depending on ordering.
 
 The probe drives the real process: one proxy, `tools_ttl: 0` (the suite's input for
 «expired» — never a wait), two `search` calls issued together. The engine answers the first

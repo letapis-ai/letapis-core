@@ -85,24 +85,15 @@ class PathHandler:
     def cached_path(self, remote_path: str) -> str | None:
         """This file's earlier DOWNLOAD, if the proxy holds one — never a mapping.
 
-        The other half of what `resolve_path` used to answer in one breath. The two are
-        different facts and license different conclusions:
+        The two local answers are different facts and license different conclusions:
 
         * a mapping says the head already holds this tree on its own disk — it could
           open the file with no proxy at all, and the engine has no say in that;
         * a cache hit says the proxy downloaded the file at some earlier moment, under a
           permission asked THEN. It is a snapshot, and it may be stale.
 
-        Fused, both arrived as a bare string and nothing said which. That is how
-        «nothing enters the cache without the engine granting a read» came to be read as
-        an argument about both — and the half it was false about was the half nobody
-        could see. The leak of round 3 lived behind that sentence for three review
-        rounds.
-
-        `resolve_path` is not renamed but GONE. A name promising «this only names, it
-        does not grant» is a promise the next reader may skip, and a fused answer would
-        still not say WHICH fact answered — which is the defect itself, not its label. A
-        door that is not there cannot be walked through by somebody in a hurry.
+        They are answered separately so every answer says which fact it is: fused into
+        one string, a stale download would read as a permission the head never asked for.
         """
         cache_path = self.get_cache_path(remote_path)
         return str(cache_path) if cache_path.exists() else None

@@ -295,8 +295,7 @@ class letapisClient:
         A name missing from the cached list asks the engine for a fresh one once: an earlier
         answer may have been incomplete. Reloading a list whose term has merely expired is
         not this call's business: `server.after_answer` does it once the answer is produced,
-        so a failing reload can never replace an answer the engine already gave (121.4 R1,
-        round 2 — before this, `refresh_after` here made the answer wait for the list).
+        so a failing reload can never replace an answer the engine already gave.
         """
         try:
             before = self._tool_list

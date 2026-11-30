@@ -1,6 +1,5 @@
-"""The 2025-11-25 wire never yields tasks: the closing-round decision says the old wire form
-is dropped, no client of ours sends it, and on it `params.task` does not turn the answer into
-a task — the answer stays inline, byte for byte as on cba91fa.
+"""The 2025-11-25 wire never yields tasks: `params.task` does not turn the answer into
+a task there, and the answer stays inline exactly as on the wire without tasks.
 The task machinery itself is asserted on the modern wire in `test_tasks_on_the_2026_wire.py`.
 """
 from __future__ import annotations
@@ -39,7 +38,7 @@ def start_engine(tmp_path) -> EngineDouble:
 
 
 async def test_a_legacy_call_that_sets_the_task_field_stays_inline(tmp_path):
-    """Decision above: on 2025-11-25 the `task` field must not change the answer."""
+    """On 2025-11-25 the `task` field must not change the answer."""
     double = start_engine(tmp_path)
     async with proxy(write_config(tmp_path, double.url)) as session:
         result = await session.send_request(
