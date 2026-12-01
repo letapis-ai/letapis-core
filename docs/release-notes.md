@@ -9,6 +9,85 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1201.1
+
+### Indexing runs in even batches, and one scheduler owns the model
+
+An indexing pass no longer sends one embedding request per chunk. It groups chunks into a batch
+and writes them together with their vectors, and every call to the embedding model — from a pass,
+an edited file or a research scope — goes through one scheduler with three lanes: `query` (a
+search), `live` (a file just edited), `bulk` (a pass). A search always goes first, an edited file
+follows it, and a pass gets a guaranteed share instead of either the whole model or nothing. Each
+lane has its own deadline and queue limit; a call that cannot be answered in time is refused with
+a name (`model_timeout`, `queue_full`) rather than piling up. `sender_workers` became a ceiling on
+calls in flight rather than a fixed number of senders, and a file's own writes, its marking and
+its deletion now run through one queue per file, so a batch cannot step on a deletion of the same
+file.
+
+The default `token_batch_size` is now 2048, and the budget of a single call moved to its own
+setting, `call_batch_tokens` (default 8192). [Embedding settings](EMBEDDING_SETTINGS.md) says how
+to choose both; a config whose window is larger than its call budget is refused at load, naming
+both numbers.
+
+A file that changes while its pass runs carries a generation stamp, and every read — a search or
+an internal one — takes only the chunks of the file's current generation: an answer never mixes
+old and new chunks of the same file.
+
+`/api/v1/health` gained the ledger behind these moves. The `embeddings` dependency row used to
+answer `unknown, but the service reports no liveness signal` forever; it now reads the calls that
+actually reached the model — `unknown` until one has, `ok` while its last word was an answer,
+`degraded` after one or two refusals in a row, `down` after three — with the backlog owed a vector,
+each lane's depth and limit, the refusals and their last message beside it. [The health
+endpoint](health.md) names every field of the answer.
+
+### A search row names the chunk the words matched
+
+When the keyword half of a search matched a file, the row showed an excerpt chosen by the merge
+and the matched chunk's text came through only as a count. Such a row now also carries
+`word_chunk_index` and `word_chunk_text`: the chunk the keyword half matched. The pair appears
+only when there is a second chunk to show — a file matched by meaning alone, or one whose shown
+excerpt is itself the keyword match, carries no `word_chunk_*` keys — and the response order, the
+candidate set and the scoring do not move.
+
+### One file, one node: files behind symlinks stop being written twice
+
+A file the watcher reached through a symlink used to be indexed twice: once under the path the
+link stands at and once at the file's real path, and the two records could come to disagree. The
+scan now writes one node per file, under its real path, and the call graph follows links by the
+same rule.
+
+### Memory refuses a lesson that does not carry its line
+
+`ena_add_episode` takes `lesson` as a kind now, beside `decision`, `milestone`, `insight`,
+`boundary` and `conversation`. A record declared a `lesson` without a `lesson` line is refused
+(`code: lesson_line_required`): the thing learned travels with the record or nothing is written.
+`ena_correct_fact` takes the kind too, the hygiene scan keeps a lesson's record for 365 days, and
+recall returns it as `lesson` where it used to answer `insight`.
+
+### The call graph can read a folder no watch covers
+
+`blast_radius` given a `folder` that no watch covers — a directory inside a watched tree whose
+rules ignore it, a worktree copy being the standing case, or a place a symlink leads to outside
+the watched root — reads it from disk as an area of its own and marks that in `narrowed_by` with
+`read_without_watch`. The row carries a number of the files there holding the name, and a `0`
+answers "looked, and not here", where other cuts answer `null` for places they never opened.
+`search` still answers from the index alone: an unregistered copy stays invisible to it until
+`index_folder` registers it.
+
+### The call graph's file search stops forking the engine
+
+The text search behind `blast_radius` starts with `posix_spawn` now instead of forking the
+engine's process. Nothing about its answers changes; what stops is the gRPC `fork_posix` warning
+the engine used to write on every one.
+
+### The reranker starts on llama.cpp 1.1.0 without `--no-mmap`
+
+llama.cpp 1.1.0 removed `--no-mmap`, and a launch script still passing it dies at start. The
+shipped `reranker.sh` names no load flag now — the server's default `auto` decides — and an
+existing `~/.config/letapis-app/services/reranker.sh` that carries `--no-mmap` needs the flag
+removed after updating. [Services and their cards](services.md) explains how the weights load and
+when to change it.
+
 ## 26.1128.2
 
 ### A batch keeps its vectors when one of its files changes mid-write
