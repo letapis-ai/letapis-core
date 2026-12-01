@@ -73,6 +73,24 @@ Measure before you change: send the embedder inputs of growing length and see wh
 answering. On our machine, inputs from 600 to 16 000 characters all returned a vector, taking
 0.04 s at 1024 characters and 3.2 s at 16 000.
 
+## One call carries several texts: `call_batch_tokens`
+
+`token_batch_size` sizes one text. `call_batch_tokens` sizes one call to the model: the token
+budget a single embedding request carries, filled by packing several chunk texts into it instead of
+sending one at a time. The default is 8192.
+
+The two stand in an order the engine checks when it reads the config: the window of a text cannot
+exceed the budget of a call carrying it. A config where `token_batch_size` is larger than
+`call_batch_tokens` is refused with both numbers named — a text cut at its window would leave
+pieces no call of that budget could carry whole.
+
+Pick it by how your server charges a call, not by taste:
+
+| The server | What to set | Why |
+|---|---|---|
+| answers one call at a time (vllm-mlx on Apple silicon) | `2048`, with `sender_workers: 1` | extra calls in flight do not make the model answer faster; they queue the search query behind themselves. Measured on such a server: search under an indexing pass went from 2.57 s at 4 workers / 8192 to 1.11 s at 1 worker / 2048, and the pass itself grew by about a fifth |
+| charges per call (llama-server, a hosted API) | `8192` — the default | fewer, fuller calls spend less of the model's time on per-call overhead; chosen for the cost shape, not measured at search speed |
+
 ## What must match everywhere, and what may differ
 
 **Must match — these define the SHAPE of the data.** Change one after indexing and the corpus
@@ -86,8 +104,8 @@ becomes unsearchable by the new settings; the only cure is a full rebuild.
 
 - `delay_ms`, `idle_timeout_ms`, `timeout_seconds`, `sender_workers`
 
-`token_batch_size` sits in between: it is a pace setting that the window is computed from, which
-is why it gets a section of its own above.
+`token_batch_size` and `call_batch_tokens` sit in between: pace settings the text window and the
+call budget are computed from, which is why they get a section of their own above.
 
 ## Where the settings live
 
