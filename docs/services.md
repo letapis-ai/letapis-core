@@ -180,6 +180,17 @@ get a service running somewhere the panel is not looking.
 **Point at a runtime outside `PATH`.** Add a `bin:` parameter with the full path to
 `llama-server`.
 
+**Change how the weights are loaded.** The shipped script passes no `--load-mode` flag, so
+`llama-server` uses its default `auto`: the weights are memory-mapped when the platform
+supports it, and RAM then tracks what the server actually touches (~0.5 GiB against ~1.4 GiB
+for the 0.6B Q8 reranker in our measurements). To change it, edit the `exec` line: `--load-mode none` reads the file in without mapping — what `--no-mmap` did before
+llama.cpp 1.1.0 removed that flag — and `--load-mode mlock` forces the model to stay in RAM
+instead of swapping. Leave it alone unless the machine runs short of free RAM: a script with
+no load flag starts on every llama.cpp version, old and new. The panel never overwrites a
+`reranker.sh` that already exists, so if the Reranker stopped starting after you updated
+`llama.cpp` to 1.1.0, remove `--no-mmap` from `~/.config/letapis-app/services/reranker.sh`
+and restart the row.
+
 **Add a service of your own.** Write a card, put it in `services/`, and add a `conf:` line to
 `services.yaml` in the position you want it started. Nothing else is needed: the panel has no
 list of known services.

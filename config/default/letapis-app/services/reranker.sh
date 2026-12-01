@@ -41,7 +41,7 @@ case "$LETAPIS_SVC_ENGINE" in
       --ctx-size "$LETAPIS_SVC_CTX" \
       --batch-size "$LETAPIS_SVC_BATCH" --ubatch-size "$LETAPIS_SVC_UBATCH" \
       --parallel 1 --n-gpu-layers 99 \
-      --flash-attn on --no-mmap --cache-ram 0
+      --flash-attn on --cache-ram 0
     ;;
   *)
     echo "FATAL: unknown engine '$LETAPIS_SVC_ENGINE' (expected: llama-cpp)"
