@@ -114,6 +114,20 @@ opened by naming it in `reveal`. A tree in `superseded_by_reveal` was never clos
 left because this very call asked for its copy instead, and it comes back the moment you stop
 revealing.
 
+### Reading a copy that no watch covers
+
+Registration is what makes `search` answer from the copy. `blast_radius` has a second path: a
+directory inside a watched folder whose rules ignore it — which is where `git worktree` copies
+normally live, under `worktree/` — or one a symlink leads to from inside such a folder, is read
+from disk as an area of its own. Naming it in `folder` answers from the files themselves, and the
+answer marks the cut in `narrowed_by` as `read_without_watch`. That row carries a number — the
+files there that hold the name, `0` included, because the place was read in full. A `0` there
+answers "looked, and not here"; the `null` other rows answer means "not looked". A `folder` path
+outside every watched folder, reached by nothing, is refused by name.
+
+So a worktree you never registered is dark to `search` and readable to `blast_radius` at once.
+Registering it is what makes it searchable; to the call graph it costs no registration at all.
+
 ## Catching up with the trunk
 
 Merge the trunk into the copy, standing in the copy: `git merge main`. The watcher picks the
