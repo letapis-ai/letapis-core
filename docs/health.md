@@ -35,9 +35,7 @@ unidentified.
 
 ### The `embeddings` row
 
-The row used to answer `unknown, but the service reports no liveness signal` forever: an enabled
-embedder had nothing to point at. It now reads from the calls that actually reached the model, and
-carries their numbers:
+The row reads from the calls that actually reached the model, and carries their numbers:
 
 | Field | What it is |
 |---|---|
