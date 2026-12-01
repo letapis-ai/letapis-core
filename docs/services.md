@@ -183,7 +183,7 @@ get a service running somewhere the panel is not looking.
 **Change how the weights are loaded.** The shipped script passes no `--load-mode` flag, so
 `llama-server` uses its default `auto`: the weights are memory-mapped when the platform
 supports it, and RAM then tracks what the server actually touches (~0.5 GiB against ~1.4 GiB
-for the 0.6B Q8 reranker in our measurements). To change it, edit the `exec` line: `--load-mode none` reads the file in without mapping — what `--no-mmap` did before
+for the 0.6B Q8 reranker). To change it, edit the `exec` line: `--load-mode none` reads the file in without mapping — what `--no-mmap` did before
 llama.cpp 1.1.0 removed that flag — and `--load-mode mlock` forces the model to stay in RAM
 instead of swapping. Leave it alone unless the machine runs short of free RAM: a script with
 no load flag starts on every llama.cpp version, old and new. The panel never overwrites a

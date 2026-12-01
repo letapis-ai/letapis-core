@@ -42,7 +42,7 @@ The row reads from the calls that actually reached the model, and carries their 
 | `state` | `unknown` until the model has answered or refused once · `ok` while its last word was an answer · `degraded` after one or two refusals in a row · `down` after three |
 | `note` | the last refusal's message, when there was one |
 | `backlog_chunks` | how many chunks are owed a vector right now |
-| `lanes` | the three lanes (`query`, `live`, `bulk`), each with its `depth` (calls waiting) and its `limit` (the queue ceiling) |
+| `lanes` | the three lanes (`query`, `live`, `bulk`), each with its `depth` (calls it holds, queued and in flight) and its `limit` (the queue ceiling) |
 | `refused` | refusals counted per reason |
 | `last_refusal` | the refusal itself, named |
 | `last_answer_ago_s` · `avg_call_s` | how long ago the model last answered, and how long its calls took on average |

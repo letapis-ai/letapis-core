@@ -61,7 +61,7 @@ same rule.
 `ena_add_episode` takes `lesson` as a kind now, beside `decision`, `milestone`, `insight`,
 `boundary` and `conversation`. A record declared a `lesson` without a `lesson` line is refused
 (`code: lesson_line_required`): the thing learned travels with the record or nothing is written.
-`ena_correct_fact` takes the kind too, the hygiene scan keeps a lesson's record for 365 days, and
+`ena_correct_fact` takes the kind too, the hygiene scan ages a lesson as slowly as a decision (a 365-day half-life), and
 recall returns it as `lesson` where it used to answer `insight`.
 
 ### The call graph can read a folder no watch covers
