@@ -9,6 +9,17 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1201.2
+
+### Cleanup keeps answering while many files leave a folder
+
+When a lot of files leave a watched folder at once (a branch switch, a deleted worktree copy, a
+new ignore rule over a large directory), the cleanup that follows checks each file against the
+removal set in constant time. The engine keeps answering requests during that pass. On a store
+of 165,000 files with 20,000 to remove, the longest pause of the event loop is under a tenth of
+a second, and the pass finishes in about six seconds. Which files are removed and which are kept,
+forgotten files that left the disk included, is the same as before.
+
 ## 26.1201.1
 
 ### Indexing runs in even batches, and one scheduler owns the model
