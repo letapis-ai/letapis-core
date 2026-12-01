@@ -274,6 +274,12 @@ added = mcp__<engine>__ena_add_episode(
 )
 ```
 
+**A lesson is its own kind: `kind = "lesson"`, with its `lesson` line.** The kinds are `lesson` ·
+`decision` · `milestone` · `insight` · `boundary` · `conversation`. What you learned and want the next
+session not to repeat goes under `lesson`, not under `insight`: a `lesson` record without its `lesson` line
+is refused with `code: lesson_line_required` and nothing is written, and the door compares that line with the lessons memory holds (next
+section). `insight` stays for plain facts and understanding.
+
 **Record the provenance when you write the episode.** An audit later flags episodes that do not
 say where they came from, and that gap cannot be filled from memory once the session is over —
 whoever finds it has only the claim, with no way to weigh it. The call also takes `significance`
