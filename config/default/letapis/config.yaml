@@ -51,8 +51,6 @@ embeddings:
   chars_per_token: 2            # [default] how text length is estimated before tokenising
   chunk_size: 1024              # [default] characters per chunk; with the ratio above, ~512 tokens
   chunk_overlap: 128            # [default] characters shared between neighbouring chunks
-  delay_ms: 0                   # [default] pause between requests; raise only to spare a shared GPU
-  idle_timeout_ms: 200          # a partly filled batch is sent after this much quiet
   timeout_seconds: 300          # a large batch on a cold model can take minutes
   sender_workers: 1             # one sender: the embedder runs a single slot (--parallel 1)
 
