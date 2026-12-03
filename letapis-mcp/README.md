@@ -332,6 +332,10 @@ does not exist or that a path is stale. When a call that is not safe to repeat (
 forgetting, any change) loses its answer after the engine took the request, the agent is
 told the outcome is unknown and how to check it, not to call again.
 
+When the engine itself refuses a call it understood, a 4xx whose JSON body carries
+`service: letapis-core` and a coded `error` such as `path_not_absolute`, the agent receives that
+body in the engine's words, not a report that the engine failed.
+
 The same failure is appended as one line to the proxy's log file, because the host keeps
 the proxy's stderr only while it connects. A line holds the time, the process, the engine
 address, the entry that failed, the kind of failure, the HTTP code and the exception class —

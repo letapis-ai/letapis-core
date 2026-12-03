@@ -315,3 +315,48 @@ async def test_an_unusable_registry_lists_the_outage_and_recovers(tmp_path, engi
     assert "letapis_status" in during, during
     assert {t["name"] for t in REGISTRY["tools"]} <= after, after
     assert "letapis_status" not in after, after
+
+
+# --- a refusal in the engine's words ------------------------------------------------------
+
+REFUSED = {
+    "status": "error",
+    "service": "letapis-core",
+    "error": "path_not_absolute",
+    "tool": "fetch_file",
+    "argument": "path",
+    "value": "~/x",
+    "message": "`path` is not an absolute path ('~/x'). Write the full path from the root.",
+}
+
+
+async def test_fetch_file_hears_a_refusal_as_a_refusal(tmp_path, engine):
+    double = engine(failing_on(CONTENT, Reply.json(400, REFUSED)))
+    async with proxy(write_config(tmp_path, double.url)) as session:
+        payload = await call(session, "fetch_file", {"path": "~/x/a.md"})
+    assert payload["error"] == "path_not_absolute", payload
+    assert payload["status"] == "error"
+    assert "engine_error" not in json.dumps(payload)
+
+
+async def test_a_tool_call_hears_a_refusal_as_a_refusal(tmp_path, engine):
+    double = engine(failing_on(SEARCH, Reply.json(400, REFUSED)))
+    async with proxy(write_config(tmp_path, double.url)) as session:
+        payload = await call(session, "search", {"query": "q"})
+    assert payload["error"] == "path_not_absolute", payload
+
+
+async def test_the_same_body_under_a_5xx_is_still_the_engines_failure(tmp_path, engine):
+    double = engine(failing_on(CONTENT, Reply.json(500, REFUSED)))
+    async with proxy(write_config(tmp_path, double.url)) as session:
+        payload = await call(session, "fetch_file", {"path": "/w/a.md"})
+    assert_engine_failure(payload, status={"engine_error"}, code=500)
+
+
+async def test_a_refusal_from_something_that_is_not_the_engine_is_a_failure(tmp_path, engine):
+    """A gateway in front of the engine may answer 4xx with a coded body of its own."""
+    foreign = {"error": "upstream_rejected", "message": "blocked by the gateway"}
+    double = engine(failing_on(CONTENT, Reply.json(400, foreign)))
+    async with proxy(write_config(tmp_path, double.url)) as session:
+        payload = await call(session, "fetch_file", {"path": "/w/a.md"})
+    assert_engine_failure(payload, status={"engine_error"}, code=400)

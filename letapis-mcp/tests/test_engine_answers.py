@@ -194,3 +194,65 @@ async def test_a_loaded_tool_map_still_answers_unknown_names_plainly():
 )
 def test_the_log_gets_the_kind_and_code_and_not_what_the_engine_said(outcome, expected):
     assert log_fields(outcome) == expected
+
+
+# --- a refusal the engine put into words is not a failure of the engine ----------------
+
+REFUSAL = {
+    "status": "error",
+    "service": "letapis-core",
+    "error": "path_not_absolute",
+    "tool": "search",
+    "argument": "folder",
+    "value": "~/x",
+    "message": "search: `folder` is not an absolute path ('~/x'). Nothing was read or changed.",
+}
+
+
+def refusal_body(**changes) -> str:
+    body = {**REFUSAL, **changes}
+    return json.dumps({k: v for k, v in body.items() if v is not None})
+
+
+@pytest.mark.parametrize("code", [400, 404, 409, 422])
+def test_a_4xx_with_an_error_code_in_its_body_is_a_refusal_in_the_engines_words(code):
+    payload = answer(ErrorStatus(code, refusal_body()))
+
+    assert payload["status"] == "error"
+    assert payload["error"] == "path_not_absolute"
+    assert payload["argument"] == "folder"
+    assert REFUSAL["message"] in payload["message"]
+    text = json.dumps(payload)
+    assert "engine_error" not in text
+    assert "put right" not in text
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        ErrorStatus(500, refusal_body()),
+        ErrorStatus(502, refusal_body()),
+        ErrorStatus(400, json.dumps({"detail": "Directory traversal not allowed"})),
+        ErrorStatus(403, json.dumps({"detail": "API key not allowed to call: search"})),
+        ErrorStatus(400, json.dumps({"error": "Something broke while reading"})),
+        ErrorStatus(400, json.dumps({"error": {"code": 1}})),
+        ErrorStatus(400, json.dumps(["path_not_absolute"])),
+        ErrorStatus(400, refusal_body(service=None)),
+        ErrorStatus(400, refusal_body(service="some-gateway")),
+        ErrorStatus(400, json.dumps({"error": "upstream_rejected"})),
+        ErrorStatus(400, "not json at all"),
+        ErrorStatus(400, ""),
+    ],
+)
+def test_anything_else_stays_an_engine_error(outcome):
+    payload = answer(outcome)
+
+    assert payload["status"] == "engine_error"
+    assert payload["code"] == outcome.code
+
+
+def test_a_refusal_reaches_the_agent_cut():
+    payload = answer(ErrorStatus(400, refusal_body(message="m" * 500 + "TAIL", value="v" * 500)))
+
+    assert payload["error"] == "path_not_absolute"
+    assert "TAIL" not in json.dumps(payload)

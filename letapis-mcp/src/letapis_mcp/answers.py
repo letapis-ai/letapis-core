@@ -8,12 +8,21 @@ acts on it with confidence.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 BODY_LIMIT = 500
+
+#: What the engine calls itself in `/health` and in every refusal body it writes. A coded 4xx
+#: body without it may be a gateway's, a proxy's or another service's, and is not the engine's word.
+ENGINE_SERVICE = "letapis-core"
+
+#: What an engine refusal calls itself: a code in snake_case, never a sentence. A body whose
+#: `error` is prose or an object is somebody's failure, not a refusal the engine worded.
+_REFUSAL_CODE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 
 #: No answer, and the request never reached the engine: calling again cannot double anything.
 UNSENT = frozenset({"refused", "not_connected"})
@@ -115,6 +124,8 @@ def engine_failure(
         }
     if isinstance(outcome, ErrorStatus):
         body = outcome.body[:BODY_LIMIT]
+        if (refusal := _refusal_in(outcome)) is not None:
+            return refusal
         if outcome.code == 503:
             return {
                 "status": "unavailable",
@@ -145,6 +156,37 @@ def engine_failure(
             f"{asked_for} exists cannot be told from this."
         ),
     }
+
+
+def _refusal_in(outcome: ErrorStatus) -> dict[str, Any] | None:
+    """The engine's own refusal, when a 4xx body is one: a JSON object signed `service:
+    letapis-core` with a coded `error`.
+
+    The engine refuses a call it understood and will not do (a path that is not absolute,
+    an unknown setting) by saying so in a body. Where the route cannot carry a body at
+    status 200 — the file channel answers with file bytes — the same body comes under a
+    4xx, and reading that as «the engine is broken, call again» tells the caller to repeat
+    a call that will be refused the same way. Other 4xx (a missing key, a missing file)
+    carry no such code or no signature and stay what they were; a 5xx is never a refusal.
+    """
+    if not 400 <= outcome.code < 500:
+        return None
+    try:
+        body = json.loads(outcome.body)
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("service") != ENGINE_SERVICE:
+        return None
+    code = body.get("error")
+    if not isinstance(code, str) or not _REFUSAL_CODE.match(code):
+        return None
+    refusal = {
+        key: (value[:BODY_LIMIT] if isinstance(value, str) else value)
+        for key, value in body.items()
+        if isinstance(value, (str, int, float, bool)) or value is None
+    }
+    refusal.setdefault("status", "error")
+    return refusal
 
 
 def describe(outcome: Outcome) -> str:
