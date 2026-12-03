@@ -9,6 +9,89 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## <NUMBER>
+
+You do not need to change any setting for this release: every new one has a default, and a config
+that still holds the two removed ones loads as before. What to check: any script or agent call that
+hands the engine a path starting with `~`, a variable or no root at all is now refused (see "A path
+that is not absolute is refused by name" below). What to look at: `steps` in `/api/v1/health` shows
+what the engine is working on and for how long.
+
+### A hung file does not hold its folder
+
+The cut of one file, which is reading it, parsing it and building its outline, now runs in a pool
+of threads of its own, under two limits. A cut that runs longer than `indexing.cut_deadline_s`
+(600 seconds), counted from the moment a thread begins it, is refused with `Parse timeout`. A file
+that finds no free thread in the pool within `indexing.cut_queue_s` (300 seconds) is refused with
+`Parse queue timeout`. A parser that never returns therefore cannot hold the pass of its folder, or
+`stop_watch`, `remove_folder` and `forget_folder`. The pass moves on, the refused file is named among
+the errors of the pass (`result.error_texts`), and the next pass tries it again; a file that was
+waiting for its vectors stays on the list of files owed one.
+
+A hung cut cannot be stopped from outside, so it keeps its thread until it ends, and its file is not
+taken again meanwhile. `indexing.cut_threads` sets the size of the pool; left unset it is
+`index_max_files` plus 6, so a pass is never narrower than its own setting and six hung cuts are
+borne before it narrows. The two limits are for a handler that never comes back, not for a slow
+one; the defaults need no change on ordinary material.
+
+### A big file does not hold the files beside it
+
+A file that is cut goes into the next batch at once, whichever file of its group is ready first, and
+the following files are taken while a batch is being written. A small file does not wait for a slow
+neighbour, and a slow cut does not stop the pass. The work in flight stays bounded by the indexing
+and embedding settings.
+
+### The engine keeps answering while a cut runs
+
+A cut running in a worker thread holds the interpreter's lock, and the event loop gets it back only
+when the thread yields. At start the engine shortens the interval between two such checks and raises
+the thresholds at which the garbage collector runs a full collection, so a pass interrupts requests
+less. On a test stand the longest `/health` answer during a pass became 2.4 times shorter
+with the pass taking as long as before.
+
+Two settings under `server` hold the values. `switch_interval_seconds` defaults to `0.0002`; `0`
+leaves the interpreter's own `0.005`, and anything else must lie between `0.0001` and `0.05`.
+`gc_thresholds` defaults to `[20000, 50, 50]`, three whole numbers (the first from 100 to 1 000 000,
+the other two from 1 to 1000); `[]` leaves the interpreter's own. A value outside these bounds,
+or a number that is not finite, is refused when the config loads, naming the bound. The engine writes
+what it found and what it set as the log lines `process.switch_interval` and `process.gc_thresholds`
+at start.
+
+### The engine says how long each step took
+
+`/api/v1/health` has a new top-level field, `steps`: what the engine is working on at this moment
+(a cut of a file, a call to the embedding model, a call to the store, a call to the reranker), each
+beside the time such a step usually takes, so a step that is slow today stands out. A step shown
+without a usual time simply has too few finished runs to be compared with. Nothing is limited or
+stopped by it. [The health endpoint](health.md) names every field.
+
+The log carries the same measure. The `search.complete` line of a search now holds
+`total_s` and the seconds of each step of the request as `<step>_s` fields, and the lines of an
+indexing pass that run at debug level say where the time of a cut and of a batch went.
+
+### A path that is not absolute is refused by name
+
+A tool that takes a folder or a file on the engine's disk now refuses a path that does not start at a
+root, before reading or changing anything. The answer has `status: "error"`, `error:
+"path_not_absolute"`, the `tool`, the `argument`, the `value` sent and a message saying why. Three
+forms are refused: a relative path, a path starting with `~`, and a path starting with a variable
+left unexpanded (`$NAME`, `${NAME}`, `%NAME%`). The engine does not expand anything: `~` would mean
+the home of whoever typed it, and the engine may run on another machine. A mistyped path is thus
+told as such, not read as "nothing there". The one place a relative value is still read is the `folder` filter of `search`, where it
+matches whole path segments; `~` and a leading variable are refused there too. The engine's stop and
+abort routes are covered the same way. The route that returns a file's content cannot carry a refusal
+at status 200 without it being taken for the file, so it answers with status 400 and the same body.
+
+The proxy in the plugin passes such a refusal to the agent in the engine's words. Update the plugin
+to the version published with this release to get that.
+
+### Two settings that did nothing are gone
+
+`embeddings.delay_ms` and `embeddings.idle_timeout_ms` are removed from the engine and from the
+sample config: the engine had stopped reading them. A config that
+still holds them loads and they have no effect, so you can delete them. [Embedding
+settings](EMBEDDING_SETTINGS.md) no longer lists them.
+
 ## 26.1201.2
 
 ### Cleanup keeps answering while many files leave a folder
