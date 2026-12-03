@@ -258,7 +258,7 @@ under two limits. A file whose cut runs longer than `indexing.cut_deadline_s` is
 `Parse timeout` error; a file that finds no free thread in the pool within `indexing.cut_queue_s`
 is refused with `Parse queue timeout`. Both appear in `result.error_texts` and leave the status of
 the pass as it is, like any other file the parser refused. A hung cut cannot be stopped, so it keeps
-its thread until it ends and its file is not taken again meanwhile; the folder's pass, `stop_watch`,
+its thread until it ends and its file is not taken again meanwhile; the folder's pass, stopping its watch,
 `remove_folder` and `forget_folder` are no longer held by it. A handful of such files on a large
 corpus is a reason to look at those files, not at the engine; many of them at once is a reason to
 read `steps` in the engine's `/api/v1/health` (see its health page) before raising either limit.
