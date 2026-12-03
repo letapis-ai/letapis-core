@@ -22,6 +22,8 @@ otherwise turn into guesses.
 | the call graph is empty for a whole folder, or for one kind of file in it | `list_folders` → its `odoo_aware` and `parser` | extraction mode decides what becomes a call edge; the wrong mode for the material yields no structure at all. A C++ project without `parser: "cpp"` reads its `.h` files as C, and the methods written inside classes never reach the graph — [corpus](corpus.md) § How a folder's files are read |
 | a saved finding points at nothing | `verify_findings()` | findings whose source anchor no longer resolves; a scope id narrows it, omitting one checks them all |
 | something is running and you do not know what | `list_operations` | everything in flight, with kind and progress |
+| a call answers `path_not_absolute` | the answer's own `argument` and `value` | the path did not start at a root: a relative path, `~`, or a variable left unexpanded. Nothing was read or changed; write the full path as `list_folders` shows it — [corpus](corpus.md) § Paths are the engine's, not yours |
+| a pass ends with files refused as `Parse timeout` or `Parse queue timeout` | `get_operation` → `result.error_texts` | a cut that ran past `indexing.cut_deadline_s`, or waited past `indexing.cut_queue_s` for a free thread. The next pass tries the file again; a few such files point at those files, many at once at a pool held by hung cuts — [corpus](corpus.md) § Long jobs run in the background |
 
 **Read the operation, not the call.** Long jobs — indexing, deep indexing, a refreshing scan —
 return an id immediately and do their work afterwards. A session that treats the return as

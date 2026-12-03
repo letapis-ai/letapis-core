@@ -20,8 +20,9 @@ stale number and a fresh one must never look identical.
 | `update` | the in-memory snapshot of whether a newer release exists: `latest`, `available`, `checked_at`, `channel` (`never` / `ok` / `error`) and `note`. A snapshot, never a fetch on this call; [updating.md](updating.md) explains each state |
 | `dependencies` | what the engine leans on and how each is doing — the rows below |
 | `gap` | the embedding gap of the corpus: how many files have no vector, and why — the block below |
+| `steps` | what the engine is working on right now, each step beside the time such a step usually takes — the block below |
 
-`status` being `degraded` does not empty the answer. `service`, `version`, `update` and `gap` are
+`status` being `degraded` does not empty the answer. `service`, `version`, `update`, `gap` and `steps` are
 process facts and stay present while the store is down, so a live engine is never reported as
 unidentified.
 
@@ -82,3 +83,36 @@ outranks an inferred state, and what the store holds outranks what a record clai
 The numbers move while you watch: the block refreshes every fifteen minutes, and once more as soon
 as the `embeddings` row above changes state — the model going down or coming back is exactly when
 the old numbers stop being true.
+
+## The `steps` block
+
+What the engine is doing at this moment, and whether it is taking longer than it usually does. It
+is held in memory, costs nothing to read, and never sets a limit: it shows, it does not stop anything.
+
+| Field | What it is |
+|---|---|
+| `running_total` | how many steps have begun and not ended |
+| `running` | the longest-running ten of them, oldest first; the rest are only counted in `running_total` |
+
+Each entry of `running` says:
+
+| Field | What it is |
+|---|---|
+| `kind` | what sort of step: `cut` (a file being read and cut into chunks), `model` (a call to the embedding model), `store` (a call to the vector store), `rerank` (a call to the reranker) |
+| `label` | what the step is working on: a file name without its folder for `cut`, the lane for `model`, the operation for `store`, the model for `rerank` |
+| `key` | the group the step is compared within. For `cut` it is the handler and the size class of the file, such as `pdf/<=8MB`, and stays `null` until the engine has chosen the handler |
+| `running_s` | how long this step has been running |
+| `usual_s` | the median of the last 32 steps with the same key that ended well, or `null` |
+| `samples` | how many such steps the median stands on |
+
+`usual_s` stays `null` until five steps of that key have ended well, and a step that failed is never
+counted toward it. Read the pair together: a `running_s` far above `usual_s` is a step that is slow
+today, and a `running_s` with no `usual_s` has nothing to be compared with yet. An empty `running`
+means the engine is idle, not that the block is broken. The numbers start from zero when the engine
+starts.
+
+A single slow step is not a fault by itself. A cut that outlives `indexing.cut_deadline_s` is refused
+with `Parse timeout` and leaves the list; a call that waited longer than `indexing.cut_queue_s` for a
+free thread is refused with `Parse queue timeout`. Both show among the errors of the indexing pass
+(`result.errored` and `result.error_texts` of the operation), and the next pass tries the file again.
+

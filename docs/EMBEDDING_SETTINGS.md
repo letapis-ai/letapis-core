@@ -102,7 +102,10 @@ becomes unsearchable by the new settings; the only cure is a full rebuild.
 
 **May differ — these are pace, and they depend on your machine.**
 
-- `delay_ms`, `idle_timeout_ms`, `timeout_seconds`, `sender_workers`
+- `timeout_seconds`, `sender_workers`
+
+`delay_ms` and `idle_timeout_ms` are gone: the engine no longer reads them. A config that still
+holds them loads without complaint and they have no effect, so they can be deleted.
 
 `token_batch_size` and `call_batch_tokens` sit in between: pace settings the text window and the
 call budget are computed from, which is why they get a section of their own above.

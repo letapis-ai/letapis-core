@@ -252,6 +252,17 @@ is in the description of `get_operation`. An operation that failed by exception 
 `error.message` and no `code`. Either way, `error` means the operation did not do what it was
 asked, so read the code before you read the counts.
 
+**A file refused for time is named in the pass's errors, and the next pass tries it again.** The
+cut of one file (reading it, parsing it, building its outline) runs in a pool of its own threads
+under two limits. A file whose cut runs longer than `indexing.cut_deadline_s` is refused with a
+`Parse timeout` error; a file that finds no free thread in the pool within `indexing.cut_queue_s`
+is refused with `Parse queue timeout`. Both appear in `result.error_texts` and leave the status of
+the pass as it is, like any other file the parser refused. A hung cut cannot be stopped, so it keeps
+its thread until it ends and its file is not taken again meanwhile; the folder's pass, `stop_watch`,
+`remove_folder` and `forget_folder` are no longer held by it. A handful of such files on a large
+corpus is a reason to look at those files, not at the engine; many of them at once is a reason to
+read `steps` in the engine's `/api/v1/health` (see its health page) before raising either limit.
+
 **A removal and a `deep_index` over overlapping paths never run together.** The second call is
 refused in its own answer, before any operation starts: `remove_folder` answers
 `deep_index_running`, `deep_index` answers `removal_running`, each with the `operation_id` of the
@@ -266,6 +277,17 @@ The engine may run on another machine or inside a container, and it reports path
 them. When a path from a hit does not resolve on your disk, `fetch_file(path=…)` pulls the file
 from the engine rather than leaving you to work out the mapping. And every call that takes a
 folder wants the path exactly as `list_folders` reports it — not the one you would type.
+
+**A path that does not start at a root is refused by name, and nothing is read or changed.** The
+answer carries `status: "error"`, `error: "path_not_absolute"`, the `tool`, the `argument`, the
+`value` you sent and a `message` saying why. Three forms are refused: a relative path (the engine
+would read it against a working directory you cannot see), a path starting with `~` (the home of
+whoever typed it, and the engine may run on another machine), and a path starting with a variable
+left unexpanded — `$NAME`, `${NAME}` or `%NAME%`. Nothing is expanded for you; write the full path
+from the root. A `$` or `%` elsewhere in a path is an ordinary character. The one place a relative
+value is allowed is the `folder` filter of `search`, where it is read as whole path segments
+(`addons/max` matches `/x/addons/max/y`); even there `~` and a leading variable are refused. This
+applies to every tool that takes a folder or file path, and to `reveal` and `supersedes`.
 
 ### Two versions of one thing are two worlds with one set of paths
 

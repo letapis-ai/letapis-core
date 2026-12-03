@@ -184,7 +184,7 @@ The expensive part is the environment, not the tree.
 
 | Refusal | What it means |
 |---|---|
-| `supersedes` refused by name | only a hidden folder may declare one, never itself, never a relative path, and never a tree nobody watches |
+| `supersedes` refused by name | only a hidden folder may declare one, never itself, never a relative path (refused as `path_not_absolute` before the call is read), and never a tree nobody watches |
 | `supersedes_from_inactive` | this folder is not answering requests, so nothing reveals it and nothing can be substituted. Two folders meet this: one whose watch was stopped, and a copy being registered right now, because `index_folder` cannot set the pair in the same call that creates the folder. Either way the folder has to be watched first and the pair set after, with `update_folder` |
 | settings refused while a pass is running | a long pass is reading this folder's settings; stop it, change them, start again |
 | `unknown_settings` | a name this surface does not read. Nothing was written, and the answer lists what it does read |
