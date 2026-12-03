@@ -9,7 +9,7 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
-## <NUMBER>
+## 26.1203.1
 
 You do not need to change any setting for this release: every new one has a default, and a config
 that still holds the two removed ones loads as before. What to check: any script or agent call that
