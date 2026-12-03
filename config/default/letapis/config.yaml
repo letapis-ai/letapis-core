@@ -26,6 +26,11 @@ server:
   cors_origins: ["*"]           # [default] any origin may call in; same section explains it
   # loop_stall_seconds: 3.0     # [default] seconds the engine's event loop may stand still before the engine writes the stack it
   #                             # stands in (log line `loop.stalled`); never less than 0.5; 0 = off
+  # switch_interval_seconds: 0.0002  # [default] seconds between two checks of a thread that holds the interpreter's lock, set at
+  #                             # start so a cut of a big file lets the event loop back in sooner; 0 = leave the interpreter's own 0.005;
+  #                             # otherwise 0.0001 to 0.05
+  # gc_thresholds: [20000, 50, 50]  # [default] when the garbage collector runs a full collection, set at start: three whole numbers,
+  #                             # the first 100 to 1000000, the other two 1 to 1000; [] = leave the interpreter's own
 
 qdrant:
   url: "http://127.0.0.1:6333"
@@ -85,6 +90,11 @@ indexing:
   max_active_folders: 3         # [default] folders indexed at once; each one loads the embedder
   scan_max_files: 50            # [default] how much of the quick "has this changed" pass runs at once
   index_max_files: 10           # [default] how much of the parse-and-store pass runs at once
+  # cut_deadline_s: 600         # [default] seconds the cut of ONE file (read, parse, outline) may run in a thread before the file is
+  #                             # refused with `Parse timeout`; the next pass tries it again. A limit for a handler that never returns
+  # cut_queue_s: 300            # [default] seconds the cut of ONE file may wait for a free thread of the cut pool before it is refused
+  #                             # with `Parse queue timeout`
+  # cut_threads:                # [default] unset = index_max_files plus 6; threads of the pool that cuts files
   exclude_patterns:             # what never earns a place in the index, on top of a
                                 # watched folder's own exclusions
     - "*.lock"
