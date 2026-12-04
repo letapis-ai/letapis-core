@@ -74,6 +74,10 @@ search:
   # Raise it if your questions have list-shaped answers.
   default_limit: 3
   rrf_k: 60                     # [default] rank-fusion constant; how sharply top ranks outweigh the tail
+  # The reranker reads chunks of the candidate files, not one excerpt per file; a file takes the score
+  # of its best chunk, and that chunk is the one shown in the answer.
+  # rerank_chunk_pool: 50         # [default] chunks, closest by embedding, offered to the reranker per query; 0 = one excerpt per file, as before 26.1204.1
+  # rerank_bm25_chunks: 5         # [default] keyword-matched chunks added to those; 0 = none
   # One similarity floor applies to every query, whatever its length. Candidates from the
   # vector branch that score below it are dropped before the two branches are merged; the
   # keyword branch is not affected. A request may still name its own floor for that call.

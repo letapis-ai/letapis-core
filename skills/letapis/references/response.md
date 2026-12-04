@@ -94,9 +94,19 @@ visible only as a number.
 
 Such a row now also carries `word_chunk_index` and `word_chunk_text`: the
 chunk the keyword arm matched. The row's own `chunk_text`/`chunk_index` keep
-the shown chunk; the response order, the candidate set and the scoring do not
-move. `structural_context` on such a row describes the shown chunk only — the
-keyword chunk carries none.
+the shown chunk. `structural_context` on such a row describes the shown chunk
+only — the keyword chunk carries none.
+
+**Which chunk the row shows.** When the reranker is on, the shown chunk is the
+one the cross-encoder judged the best answer to your query, not the one closest
+by embedding. The reranker reads up to `search.rerank_chunk_pool` chunks of the
+candidate files (the closest by embedding, 50 by default) plus
+`search.rerank_bm25_chunks` keyword-matched chunks per query (5 by default); a
+file is scored by its best chunk and appears once, with that chunk in
+`chunk_text`. The row's `rerank_score` is that chunk's score. With
+`use_reranker: false`, or no reranker configured, the shown chunk is the one
+closest by embedding, as before. `word_chunk_*` is set against whichever chunk
+is shown: it appears when the keyword-matched chunk is a different one.
 
 The pair appears only when there is a second chunk to show: a row whose file
 matched by meaning only, or whose shown chunk is itself the keyword match,

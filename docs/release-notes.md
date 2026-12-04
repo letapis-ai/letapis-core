@@ -9,6 +9,46 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1204.1
+
+You do not need to change any setting for this release: both new ones have defaults. What to look
+at: the excerpt under a file in a search answer is now the passage the reranker judged best, so it
+may be a different chunk from the one you saw before, and a query takes longer (see below). To get the
+old behaviour, set `search.rerank_chunk_pool: 0`.
+
+### The reranker reads chunks, and the file shows the chunk that won
+
+Until now the cross-encoder scored one excerpt per file, the one closest by embedding, so a file
+whose answer sat in a later chunk was ranked by a passage that did not contain it. It now scores up
+to `search.rerank_chunk_pool` chunks of the candidate files (the closest by embedding, 50 by
+default) together with `search.rerank_bm25_chunks` keyword-matched chunks per query (5 by default).
+A file is scored by its best chunk, appears once, and shows that chunk in `chunk_text`;
+`rerank_score` is that chunk's score. `word_chunk_*` is now set against the chunk shown. Merging,
+`chunks_matched`, the file `id` and what is stored did not change. With `use_reranker: false`, with
+no reranker configured, or with `search.rerank_chunk_pool: 0`, a row shows the chunk closest by
+embedding, as before.
+
+Measured on LongMemEval (419 questions, same index, same reranker model, one run each):
+
+| | recall_any@1 | recall_any@5 | recall_all@5 | recall_all@10 |
+|---|---|---|---|---|
+| 26.1203.1 | 0.8162 | 0.8616 | 0.5728 | 0.5871 |
+| 26.1204.1 | 0.8520 | 0.8926 | 0.6348 | 0.6444 |
+
+On a separate set of 63 questions over 207 project documents (plans, reviews, test protocols), the right file was first in 49 of 63 queries
+instead of 40 (0.78 against 0.63), and in the top five in 60 instead of 57.
+
+**Cost.** Scoring chunks is more work than scoring one excerpt per file: on our test stand, with one
+query at a time, the median query took 2.5 seconds against 1.3 before (the slowest, 2.9). The pool of
+50 was measured on a small corpus; on a much larger one, how much of the right file's chunks fall
+inside it has not been measured.
+
+### New settings
+
+- `search.rerank_chunk_pool` (default 50): chunks offered to the reranker per query; `0` returns to
+  one excerpt per file.
+- `search.rerank_bm25_chunks` (default 5): keyword-matched chunks added to the pool; `0` adds none.
+
 ## 26.1203.1
 
 You do not need to change any setting for this release: every new one has a default, and a config

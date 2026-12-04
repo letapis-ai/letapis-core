@@ -206,7 +206,12 @@ the excerpt was cut and the parameter that widens it never came to mind.
 
 A cross-encoder over the merged result: it re-reads query and document **together**, which the
 embedder cannot — that one encodes each side separately and never sees the pair. It reorders the
-top candidates before you see them.
+top candidates before you see them. It reads **chunks**, not whole-file excerpts: for each
+candidate file it scores the chunks that came closest to the query, and the file takes the score
+of its best one. That chunk is the one the row shows in `chunk_text` — see
+[response](response.md) — so with the reranker on, the excerpt under a file is the passage judged
+to answer the question, and a file whose answer sits deep inside it is no longer ranked by its
+opening.
 
 **Where it earns its place:** a mixed corpus of code, prose and memory, where the embedder is
 drawn to topically similar documents. It pulls the concrete implementation up and pushes generic
