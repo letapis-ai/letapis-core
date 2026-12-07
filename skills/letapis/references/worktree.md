@@ -24,12 +24,19 @@ is the default, and it is what everyone else keeps getting.
 git worktree add -b <branch> ../_copies/<name> main
 ```
 
+`../_copies/` is an example, not a rule: the root of the copies is whatever your setup
+chooses when the arrangement is installed, and the engine reads the copy from disk wherever
+you put it. The `git worktree remove` under "Retiring the copy" names the same root.
+
 The copy shares the repository's object store, so the tree itself is cheap. Its environment is
 not: a virtual environment is not carried over, and the first command run in the copy builds one.
 
 ## Registering the copy
 
-Three calls, and the order is not a preference.
+Registration is what makes search answer from the copy; the call graph needs none of it —
+`blast_radius` reads a named `folder` from the files themselves, registered or not (see
+"Reading a copy that no watch covers" below). When you do register, three calls, and the
+order is not a preference.
 
 ```
 index_folder(path="<copy>", file_patterns=["*.py", "*.md"], hidden=true)
@@ -123,7 +130,9 @@ from disk as an area of its own. Naming it in `folder` answers from the files th
 answer marks the cut in `narrowed_by` as `read_without_watch`. That row carries a number — the
 files there that hold the name, `0` included, because the place was read in full. A `0` there
 answers "looked, and not here"; the `null` other rows answer means "not looked". A `folder` path
-outside every watched folder, reached by nothing, is refused by name.
+outside every watched folder, reached by nothing, is refused by name:
+`no watched folders match this scope: <folder> lies outside every watched folder, and nothing
+outside a watch is read`.
 
 So a worktree you never registered is dark to `search` and readable to `blast_radius` at once.
 Registering it is what makes it searchable; to the call graph it costs no registration at all.
@@ -175,6 +184,7 @@ Per tree, on a corpus of roughly six thousand nodes.
 | its environment after the first run | 330 MB, 9.1 s |
 | indexing the trunk | 20.8 s |
 | indexing a copy | about 24.2 s, some 16 % more, with both running at once |
+| indexing a copy of the engine | 384.6 s for 836 files, 9818 chunks, first pass, Mac mini |
 | nodes | three trees, three times the nodes; identical trees are not deduplicated |
 
 A live copy earns its pass. Without one the engine would not see the change you made the copy for.
