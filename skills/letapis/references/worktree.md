@@ -25,18 +25,20 @@ git worktree add -b <branch> ../_copies/<name> main
 ```
 
 `../_copies/` is an example, not a rule: the root of the copies is whatever your setup
-chooses when the arrangement is installed, and the engine reads the copy from disk wherever
-you put it. The `git worktree remove` under "Retiring the copy" names the same root.
+chooses when the arrangement is installed, and the `git worktree remove` under "Retiring
+the copy" names the same root. Where the copy lives matters to the call graph: an
+unregistered copy is read from disk only inside a watched folder ("Reading a copy that no
+watch covers" below); outside every watch, `blast_radius` refuses it by name.
 
 The copy shares the repository's object store, so the tree itself is cheap. Its environment is
 not: a virtual environment is not carried over, and the first command run in the copy builds one.
 
 ## Registering the copy
 
-Registration is what makes search answer from the copy; the call graph needs none of it —
-`blast_radius` reads a named `folder` from the files themselves, registered or not (see
-"Reading a copy that no watch covers" below). When you do register, three calls, and the
-order is not a preference.
+Registration is what makes search answer from the copy, and it is also what the call graph
+needs for a copy outside every watched folder: one inside a watched folder is read from
+disk without registration ("Reading a copy that no watch covers" below). When you do
+register, three calls, and the order is not a preference.
 
 ```
 index_folder(path="<copy>", file_patterns=["*.py", "*.md"], hidden=true)
@@ -134,8 +136,9 @@ outside every watched folder, reached by nothing, is refused by name:
 `no watched folders match this scope: <folder> lies outside every watched folder, and nothing
 outside a watch is read`.
 
-So a worktree you never registered is dark to `search` and readable to `blast_radius` at once.
-Registering it is what makes it searchable; to the call graph it costs no registration at all.
+So a worktree you never registered is dark to `search` wherever it lives. The call graph
+reads one that lies inside a watched folder from disk; one outside every watched folder it
+refuses until you register it.
 
 ## Catching up with the trunk
 
@@ -176,7 +179,7 @@ run. The full run on the branch is still owed before anything merges.
 
 ## What it costs
 
-Per tree, on a corpus of roughly six thousand nodes.
+Per tree, on a corpus of roughly six thousand nodes; a row names its own corpus when it differs.
 
 | Item | Cost |
 |---|---|
