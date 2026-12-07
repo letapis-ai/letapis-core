@@ -26,19 +26,20 @@ git worktree add -b <branch> ../_copies/<name> main
 
 `../_copies/` is an example, not a rule: the root of the copies is whatever your setup
 chooses when the arrangement is installed, and the `git worktree remove` under "Retiring
-the copy" names the same root. Where the copy lives matters to the call graph: an
-unregistered copy is read from disk only inside a watched folder ("Reading a copy that no
-watch covers" below); outside every watch, `blast_radius` refuses it by name.
+the copy" names the same root. Where the copy lives decides what the engine does with it
+before any registration — "What an unregistered copy gets" below.
 
 The copy shares the repository's object store, so the tree itself is cheap. Its environment is
 not: a virtual environment is not carried over, and the first command run in the copy builds one.
 
 ## Registering the copy
 
-Registration is what makes search answer from the copy, and it is also what the call graph
-needs for a copy outside every watched folder: one inside a watched folder is read from
-disk without registration ("Reading a copy that no watch covers" below). When you do
-register, three calls, and the order is not a preference.
+Registration is what gives the copy its own record, and the record is what lets `hidden`,
+`reveal` and `supersedes` act on the copy instead of on its parent — without it, a copy the
+parent watch does not exclude is indexed and answers to everyone, mixed with the trunk. What
+the engine does with a copy you never register is its place's decision: "What an
+unregistered copy gets" below. When you register, three calls, and the order is not a
+preference.
 
 ```
 index_folder(path="<copy>", file_patterns=["*.py", "*.md"], hidden=true)
@@ -123,22 +124,31 @@ opened by naming it in `reveal`. A tree in `superseded_by_reveal` was never clos
 left because this very call asked for its copy instead, and it comes back the moment you stop
 revealing.
 
-### Reading a copy that no watch covers
+## What an unregistered copy gets
 
-Registration is what makes `search` answer from the copy. `blast_radius` has a second path: a
-directory inside a watched folder whose rules ignore it — which is where `git worktree` copies
-normally live, under `worktree/` — or one a symlink leads to from inside such a folder, is read
-from disk as an area of its own. Naming it in `folder` answers from the files themselves, and the
-answer marks the cut in `narrowed_by` as `read_without_watch`. That row carries a number — the
-files there that hold the name, `0` included, because the place was read in full. A `0` there
-answers "looked, and not here"; the `null` other rows answer means "not looked". A `folder` path
-outside every watched folder, reached by nothing, is refused by name:
-`no watched folders match this scope: <folder> lies outside every watched folder, and nothing
-outside a watch is read`.
+An unregistered copy gets what its place gives it, and the place is the whole question.
 
-So a worktree you never registered is dark to `search` wherever it lives. The call graph
-reads one that lies inside a watched folder from disk; one outside every watched folder it
-refuses until you register it.
+A copy inside a watched folder whose rules do not exclude it is indexed by the parent watch
+like any nested directory, and search answers from it to everyone, mixed with the trunk. That
+is the failure registration with `hidden` exists to undo: the separate record is what lets
+`hidden`, `reveal` and `supersedes` act on the copy instead of on its parent.
+
+A copy inside a watched folder whose rules pass it over is not indexed, and search does not
+see it. The call graph still reads it: a directory a watch's rules ignore — or one a symlink
+leads to from inside such a folder — is read from disk as an area of its own, and the answer
+marks the cut in `narrowed_by` as `read_without_watch`. That row carries a number — the files
+there that hold the name, `0` included, because the place was read in full. A `0` there
+answers "looked, and not here"; the `null` other rows answer means "not looked".
+
+A copy outside every watched folder is not indexed either, and the call graph refuses it by
+name:
+
+``no watched folders match this scope: `<folder>` lies outside every watched folder, and
+nothing outside a watch is read``
+
+So search answers from an unregistered copy exactly where the parent watch already indexes
+it — mixed in with everyone's results; the call graph reads a copy wherever a watch owns it,
+and refuses one outside every watch until you register it.
 
 ## Catching up with the trunk
 
