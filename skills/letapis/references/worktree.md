@@ -102,11 +102,16 @@ search(query="…", reveal=["<copy>"])
 blast_radius(symbol="…", reveal=["<copy>"], folder="<copy>")
 ```
 
-Omit `reveal` and you get the trunk. Not an error, not an empty result: a plausible answer about
-the older state of your code. This is how the arrangement fails, and the results themselves will
-not tell you — but the answer will, if you look at the right field. `visibility.revealed` is
-empty when you named nothing, and `visibility.hidden_folders` then lists your copy among the
-folders kept out.
+Omit `reveal`, and the two tools answer differently.
+
+`search` gives you the trunk. Not an error, not an empty result: a plausible answer about the older
+state of your code. This is how the arrangement fails, and the results themselves will not tell you
+— but the answer will, if you look at the right field. `visibility.revealed` is empty when you
+named nothing, and `visibility.hidden_folders` then lists your copy among the folders kept out.
+
+`blast_radius` refuses instead, when `folder` names the copy or a directory inside it. You get
+`status: hidden_folder_not_revealed`, the path of the hidden folder in `message`, and `null` in
+every list field rather than `[]`. Name the copy in `reveal` and the same call answers in full.
 
 `reveal` admits the copy. It does not narrow the answer down to it. `blast_radius` has its own
 `folder` for that, and without it you get callers from the whole corpus in one list, other
