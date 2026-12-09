@@ -345,12 +345,14 @@ has a stored size, or the answer is no smaller than the files it stands for.
 | `ambiguous` | fires when a name lives on several *types*. In languages where free functions all sit at module level it stays `false` even with several definitions — so it is not a general duplicate detector |
 | `scope_relation` | present on each caller **when a scope was given**. `scope` selects among definitions and cannot select among callers, so the list can hold call sites belonging to other types; this field says which is which |
 
-**Two refusals arrive as `status` rather than as an answer, and both leave every list field `null`.**
-`scope_required` is an unscoped lookup too broad to answer precisely; it carries a per-folder tally
-and asks you to narrow with `folder` or `groups`. `hidden_folder_not_revealed` is a `folder` naming
-a directory inside a hidden watched folder that the call did not name in `reveal`; `message` carries
-the path and the parameter that opens it. Neither says anything about the corpus, so read the `null`
-as the refusal and not as an empty list.
+**Two refusals arrive as `status` rather than as an answer, and in both the call-map lists come back
+`null` rather than `[]`.** `scope_required` is an unscoped lookup too broad to answer precisely; it
+asks you to narrow with `folder` or `groups`, and `folders` carries the per-folder tally — the one
+field a refusal does hand you. `hidden_folder_not_revealed` is a `folder` naming a directory inside
+a hidden watched folder that the call did not name in `reveal`; `message` carries the path and the
+parameter that opens it, and names any watch of its own under that folder, because those are the
+paths the call map can already read. Neither says anything about the corpus, so read the `null` as
+the refusal and not as an empty list.
 
 **`callers: []` and `readers: []` are different facts, and the pair is the one to read first.**
 `callers` answers "who invokes this"; `readers` answers "who depends on its value". A zero in the
