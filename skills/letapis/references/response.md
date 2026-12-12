@@ -314,6 +314,14 @@ of source, it is the parser talking; fall back to reading.
 round-trip it costs. Worth doing when you are scanning a list of paths and never intend to read a
 hit through.
 
+## `folders_unreachable` — rows kept because their folder is gone from the disk
+
+A search answer names a watched folder here when its root is no longer a folder: a disk that is not
+mounted, a directory renamed. The rows of that folder stay in the answer and in the index, not
+dropped as if the files had been deleted, and the listing says which roots they belong to. The field
+is absent when nothing was held back. Mount the disk or fix the path and the rows answer as before;
+if the folder is really gone, `remove_folder` is what takes it out.
+
 ## `saved` — a ceiling on what answering cost you, not a saving
 
 A search answer closes with what it cost against reading the files instead:

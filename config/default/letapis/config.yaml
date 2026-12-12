@@ -26,6 +26,8 @@ server:
   cors_origins: ["*"]           # [default] any origin may call in; same section explains it
   # loop_stall_seconds: 3.0     # [default] seconds the engine's event loop may stand still before the engine writes the stack it
   #                             # stands in (log line `loop.stalled`); never less than 0.5; 0 = off
+  # log_rotation_backup_count: 7  # [default] days of the engine's own journal, `<data_dir>/logs/engine.log`, kept on disk; the file
+  #                             # rotates at midnight and the oldest day goes first, so this is a ceiling on its size at any log level; at least 1
   # switch_interval_seconds: 0.0002  # [default] seconds between two checks of a thread that holds the interpreter's lock, set at
   #                             # start so a cut of a big file lets the event loop back in sooner; 0 = leave the interpreter's own 0.005;
   #                             # otherwise 0.0001 to 0.05

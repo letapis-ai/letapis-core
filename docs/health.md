@@ -116,3 +116,21 @@ with `Parse timeout` and leaves the list; a call that waited longer than `indexi
 free thread is refused with `Parse queue timeout`. Both show among the errors of the indexing pass
 (`result.errored` and `result.error_texts` of the operation), and the next pass tries the file again.
 
+## The `loop` block
+
+How often the engine's event loop stood still since the process started: the loop answers every
+request, so a stand-still shows as a pause in every answer at once. The count comes from the same
+watch that writes the `loop.stalled` line (threshold `server.loop_stall_seconds`), and unlike that
+line it stays on `/health` after the journal is rotated.
+
+| Field | What it is |
+|---|---|
+| `enabled` | `false` when the watch is off (`server.loop_stall_seconds: 0`); the other fields then read zero, not a clean bill |
+| `stalls_total` | how many stand-stills the watch has seen |
+| `worst_late_s` · `last_late_s` | how late the loop was in the worst stand-still, and in the last one, in seconds |
+| `last_at` | when the last one happened, a Unix time, `null` if none |
+
+The stack the loop stood in is in the engine's own journal, `<data_dir>/logs/engine.log`: the engine writes it
+there, one file a day, and keeps `server.log_rotation_backup_count` days (7 by default).
+The counters start from zero when the engine starts.
+

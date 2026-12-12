@@ -9,6 +9,74 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1212.1
+
+You do not need to change any setting for this release: the one new key has a default. What to look at:
+the engine now keeps its own journal file (see below), `/api/v1/health` has a new `loop` block, and
+`blast_radius` answers more often with a refusal or a note about files it did not read.
+
+### The call map reads CUDA and HIP
+
+`blast_radius` reads `.cu`, `.cuh`, `.hip`, `.hip.cpp` and `.hip.hpp` with the CUDA grammar. A
+kernel launch `K<<<grid, block>>>(args)` is a call of `K`, so the callers of a kernel come back with the
+file and line of the launch. Plain C++ is read as before. It also reads `.loom` files: functions and
+their calls, by their `@` names.
+
+### A file the engine cannot read is named, not skipped
+
+When the files that carry the name have an extension no reader covers, `narrowed_by` lists that
+extension with `carried_the_name: null`: the files were counted by extension and never opened, so
+an empty `callers` list is not an answer about them. At most ten extensions are listed, with the
+count of the rest.
+
+### `blast_radius` refuses a hidden copy you did not name
+
+With `folder` naming a hidden copy of a tree, or a directory inside it, and without that copy in
+`reveal`, the answer is `status: hidden_folder_not_revealed`, with the path in `message` and `null`
+in every list field. Name the copy in `reveal` and the same call answers in full.
+
+### The engine writes its own journal
+
+The engine's log lines go to `<data_dir>/logs/engine.log`: one file a day, rotated at midnight, the
+last 7 days kept. The new setting `server.log_rotation_backup_count` (default 7, at least 1) sets the
+number of days, and so the most the journal can take on disk. Routine lines (a fast store call, a
+file skipped without reading) are written at the `trace` level instead of `debug`, so `log_level: debug`
+shows the slow and the failed ones; set `trace` to see all of them.
+
+### `/api/v1/health` counts event-loop stand-stills
+
+The new `loop` block holds `enabled`, `stalls_total`, `worst_late_s`, `last_late_s` and `last_at`. The
+count comes from the watch behind the `loop.stalled` log line and survives the journal being rotated;
+`enabled: false` means `server.loop_stall_seconds` is 0. [health.md](health.md) describes the fields.
+
+### The event loop does not read the disk for every file event
+
+A burst of file changes used to make the loop ask the disk about each event; it now resolves the
+ignore rules from the path alone, caches the directory checks, and hands the loop back between
+batches of events.
+
+### Git operations run in the background
+
+`git_clone`, `git_pull` and `git_fetch` return an `operation_id` and keep running on the engine.
+The outcome carries `status` (`success` or `error`) and git's output, cut to a fixed size. Cancelling
+stops the git process, and a clone that was cancelled removes only the directory it created. A second
+clone of the same target asked while the first runs gets the first one's `operation_id`.
+
+### A watched folder whose root is gone keeps its rows
+
+When the root of a watched folder is no longer a folder (a disk not mounted, a directory renamed),
+a search answer keeps that folder's rows and names the roots in `folders_unreachable`; cleanup and
+the verification pass skip it instead of deleting its rows and nodes.
+
+### Memory
+
+- `ena_get_context` takes `kinds`: `kinds=["lesson"]` returns only lessons. The filter is applied in
+  the store before `limit` counts.
+- The chain of a project's episodes is ordered by the date of the event, not by the order they
+  arrived in. An episode written later about an earlier date takes its place between its neighbours.
+- A research chunk that was not completely written no longer appears in search results, neighbours
+  or graph walks.
+
 ## 26.1204.1
 
 You do not need to change any setting for this release: both new ones have defaults. What to look

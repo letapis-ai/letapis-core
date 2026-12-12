@@ -94,6 +94,13 @@ project's summary barely differs from another's, so the newest match for such a 
 someone else's. The projects axis draws that line exactly; a query is for a topic that meaning can
 tell apart.
 
+**Ask for a kind with `kinds`.** `kinds=["lesson"]` returns only lessons, `kinds=["decision",
+"milestone"]` those two kinds; the kinds are the ones listed under § Recording an episode. The filter is
+applied in the store before `limit` counts, so a subject with many milestones does not push its one
+lesson off the page. A kind memory does not know is refused by name rather than answered with an
+empty set. Asking for one kind also leaves out the cases of other kinds, so a lesson reached through
+a case (`found_by_case`) answers only while the case passes the filter too.
+
 The answer says what the order did:
 
 ```

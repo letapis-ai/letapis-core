@@ -208,7 +208,10 @@ name. Reach for a map when the extensions of one folder need different readings,
 every extension you want read as Odoo, `.py` among them: `{".xml": "odoo-xml", ".py": "odoo-xml"}`.
 
 **A C++ project names `cpp` for the sake of its headers.** `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`,
-`.hxx`, `.cu` and `.cuh` are read as C++ in any folder, with a lens or without one. `.h` is not,
+and `.hxx` are read as C++ in any folder, with a lens or without one. `.cu`, `.cuh`, `.hip`, `.hip.cpp` and
+`.hip.hpp` are read the same way, by the CUDA grammar: a kernel launch `K<<<grid, block>>>(args)` counts as a
+call of `K`, and the other C++ is read as before. `.loom` files are read too: functions and their
+calls, by their `@` names. `.h` is not,
 because a header can be plain C just as well as C++, and without the lens it is read as C. On a C++
 header that reading drops every method whose body sits inside a class, together with the calls made
 from those bodies, and says nothing about it. An out-of-class `Klass::method` in the same file can
@@ -365,6 +368,12 @@ mcp__<engine>__git_status(path="/path/on/the/engine")                        # b
 mcp__<engine>__workspace_browse(path="/path")                                # what is on the node
 mcp__<engine>__list_workspace_folders()                                      # watched folders, git-aware
 ```
+
+**`git_clone`, `git_pull` and `git_fetch` are long jobs too.** Each returns an `operation_id` and the
+git process keeps running on the engine; collect the outcome the way § Long jobs run in the
+background describes. The outcome carries `status` (`success` or `error`) and git's output, cut to a
+fixed size. Cancelling the operation stops the git process. A second clone of the same target asked
+while the first is running gets the first one's `operation_id` instead of starting another.
 
 **A clone is not an index.** Fetching a repository puts files on the node; the engine only answers
 about them once `index_folder` has *finished* — the call starts a pass and returns, and a query
