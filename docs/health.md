@@ -42,15 +42,33 @@ The row reads from the calls that actually reached the model, and carries their 
 |---|---|
 | `state` | `unknown` until the model has answered or refused once · `ok` while its last word was an answer · `degraded` after one or two refusals in a row · `down` after three |
 | `note` | the last refusal's message, when there was one |
+| `failure` | which kind of failure has been going in a row, named by what the model's answer said. It appears once `down_after` (three) refusals of ONE kind follow each other with no answer between, and is `null` while they mix: `errors` (it answered that it could not compute — 500, 502 or 504) · `retry_later` (503, `Loading model` among them, 429, 408, 425 — the server is alive and asks to come back) · `no_answer` (nothing came back: the lane or HTTP deadline ran out, or the connection dropped) · `null` (no such row of refusals). The key stands in the row always, `null` included: an embedder that is `off`, never wired, or reports no liveness signal carries it as `null` too |
 | `backlog_chunks` | how many chunks are owed a vector right now |
 | `lanes` | the three lanes (`query`, `live`, `bulk`), each with its `depth` (calls it holds, queued and in flight) and its `limit` (the queue ceiling) |
 | `refused` | refusals counted per reason |
-| `last_refusal` | the refusal itself, named |
+| `last_refusal` | the refusal itself, named: `kind`, `detail`, `ago_s`, and `status` — the HTTP code the refusal came with, `null` when no answer arrived |
 | `last_answer_ago_s` · `avg_call_s` | how long ago the model last answered, and how long its calls took on average |
 
 Read it as a ledger, not a lamp: the state words come from what the model answered, and the numbers
 beside them come from the same record. A disabled embedder still answers `off`, and one never wired
 into the process `unknown`.
+
+`failure` is the word to decide by, and `state` is not: `down` arrives from an embedder that answers
+errors and from one that stopped answering in time alike. Read the two together — `down` with `null`
+means the refusals changed kind along the way, which is not a pattern to restart on.
+`last_refusal.status` carries the code the LAST answer came with, not the code of the kind `failure`
+names: `null` for a deadline or a dropped connection, and a number even when `failure` is `null`.
+
+The word appears at the count that makes `state` `down`, so a non-`null` word always comes with
+`down` and every other state carries `null`. What each combination asks of whoever launched the
+embedder: `ok` or `unknown` — nothing to do; `off` — check the configuration; `degraded` — wait,
+the row has not reached the threshold; `down` with `null` — wait and read `refused`, no single kind
+ran long enough; `down errors` — restarting is worth trying; `down retry_later` — wait, a restart
+only delays readiness; `down no_answer` — restart only if your own check of the process says it is
+not answering (the port refuses connections, or its `/health` does not answer), and otherwise wait:
+a slow server under indexation looks exactly like a hung one. The engine knows neither who launched
+the embedder nor where it runs, so it cannot say which of the two a silence is, and does not decide
+for its owner.
 
 ## The `gap` block
 

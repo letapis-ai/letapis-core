@@ -9,6 +9,28 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1213.1
+
+You do not need to change any setting for this release: `/api/v1/health` now names which failure
+its embedding model has been giving, and the refusal record beside it carries an HTTP code.
+
+### The health summary names the failure
+
+The `embeddings` row of `/api/v1/health` carries a new `failure` field: which kind of refusal has
+gone three in a row with no answer between. `errors` means the server answered that it could not
+compute (500, 502, 504); `retry_later` means it is alive and asks to come back (503 `Loading
+model` among them, 429, 408, 425); `no_answer` means nothing came back, a deadline ran out or the
+connection dropped; `null` means no such row, including while the kinds mix. The word appears only
+at the threshold that makes `state` `down`, so it never argues with the rest of the row, and the key
+stands in the row always: an embedder that is `off` or never wired carries it as `null`.
+
+For whoever decides on restarts: `down errors` — restarting is worth trying; `down retry_later` —
+wait, a restart only delays readiness; `down no_answer` — restart only if your own check of the
+process says it is not answering (the port refuses connections, or its `/health` does not answer),
+and otherwise wait: a slow server under indexation looks exactly like a hung one. `last_refusal`
+gained a `status`: the HTTP code the refusal came with, `null` when no answer arrived.
+[health.md](health.md) describes every field.
+
 ## 26.1212.1
 
 You do not need to change any setting for this release: the one new key has a default. What to look at:
