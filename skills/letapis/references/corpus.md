@@ -207,6 +207,28 @@ easy to miss when you compare a copy of a tree with the tree itself. For an Odoo
 name. Reach for a map when the extensions of one folder need different readings, and then list
 every extension you want read as Odoo, `.py` among them: `{".xml": "odoo-xml", ".py": "odoo-xml"}`.
 
+**A SAP Commerce (hybris) tree wires services by name, and `spring` is the reading that sees those
+names.** A bean lives behind a string key: `<bean id="…">` and `<alias name="A" alias="B"/>` under
+the namespace `http://www.springframework.org/schema/beans`, any prefix — and consumers write the
+same key: `ref="…"`, `depends-on="…"` in markup, `@Resource(name = "…")`, `@Qualifier("…")`,
+`@Component("…")` in Java. The lens covers `.xml`, `.java` and `.impex`, so the data side comes with
+them: hybris process definitions — `bean="…"` on an `<action>` under
+`http://www.hybris.de/xsd/processdefinition` — and, in imports, the `springId` column, `bean='…'`
+attributes, `getBean("…")` strings and the classes named by `translator=`/`processor=` modifiers.
+Without the lens none of it reaches the map: a lookup for a bean name answers zero registrations and
+zero named places while the class behind the key sits in the graph, and an `.impex` file opens
+saying it reports nothing. Under `parser="spring"` the answer carries `registrations` — what stands
+behind each key: the class where the markup names one, the target bean for an alias marked
+`via="alias"`, and for a bean under `parent=` or built by a factory the key itself with an empty
+class — and `named_at`, where the key is written, from a `ref=` in markup to an annotation string in
+Java; that list caps at 200 entries and `named_at_count` carries the full total. What it leaves
+unread it declares: hybris' own `beans.xsd` dialect, the same `<beans>` root describing DTO fields,
+is a refusal rather than silence; a nameless `@Component` keeps the container's naming convention
+out of the file; the code of a `#%` script is unread while a `getBean("…")` key quoted inside it is
+read. For a hybris tree set the bare name —
+`mcp__<engine>__update_folder(path="/path/to/hybris-tree", parser="spring")` — the name is never
+inferred from file content.
+
 **A C++ project names `cpp` for the sake of its headers.** `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`,
 and `.hxx` are read as C++ in any folder, with a lens or without one. `.cu`, `.cuh`, `.hip`, `.hip.cpp` and
 `.hip.hpp` are read the same way, by the CUDA grammar: a kernel launch `K<<<grid, block>>>(args)` counts as a
