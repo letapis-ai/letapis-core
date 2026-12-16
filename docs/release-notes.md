@@ -9,6 +9,55 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1216.1
+
+Java and Groovy need neither a setting nor a re-index: both join the call map as the engine updates,
+and lookups answer on them at once. The lens for hybris trees is a choice per folder: the folder is
+read with `parser="spring"` when it is updated, and the name is never inferred from file content.
+
+### Java and Groovy join the call map
+
+A lookup for a name written in a `.java` or `.groovy` file now answers with edges. Both
+extensions leave the `unread` list of `blast_radius`: definitions, calls, reads and mentions in
+those files are extracted the way Python and Rust files are.
+
+In Java a lookup sees, among other things: the left operand of `instanceof` still yields the calls
+inside it; the generic arguments of a creation site are reads of those types; a qualified method
+reference `Outer.Inner::method` reads its receiver segments and the name after `::` as a read; the
+body of an enum constant is walked under the enumeration's scope; an interface constant, implicit or
+explicit `static final`, counts as a definition scoped to the interface; an annotation element
+declaration counts as a definition; a type parameter bound is read while the parameter name binds
+like a local. A wildcard import `import x.y.*` names a namespace and yields no edges.
+
+In Groovy the reader takes class, interface, enum, trait and constructor declarations, methods and
+top-level `def` functions, and the calls they hold — a paren-less call such as `log.info "x"` counts,
+as does a call through safe navigation, `obj?.method()`. A key quoted inside a script,
+`getBean("k")`, surfaces as a named key. A member reached by a quoted name, `obj."foo"()`, yields
+no edge: the reader records that form as a refusal, and the object around it is still read. The
+part of a file the grammar could not parse is declared in the answer's refusal instead of being
+passed over in silence; what parses is read.
+
+### A lens for SAP Commerce (hybris) trees
+
+A folder set with `parser="spring"` reads the names a hybris tree wires services by. Under that
+parser the answer carries two fields. `registrations` says what stands behind each bean key: the
+class where the markup names one, the target bean for an alias marked `via="alias"`, and for a bean
+under `parent=` or built by a factory the key itself with an empty class. `named_at` says where the
+key is written. The key is a `<bean id="…">` or `<alias>` under the beans namespace with any prefix, a
+`ref=` or `depends-on=` in markup, a `@Resource`, `@Qualifier`, `@Named`, `@DependsOn` or
+`@Component` string in Java, the `springId` column, `bean='…'` attributes, `getBean("…")` strings
+and the classes named by `translator=`/`processor=` modifiers in `.impex`, and the `bean="…"` on an
+`<action>` of a hybris process definition; a process document under a wrapper inherits the
+namespace declared on its ancestor. The `named_at` list caps at 200 entries and `named_at_count`
+carries the full total.
+
+What the lens leaves unread it declares: hybris' own `beans.xsd` dialect, the same `<beans>` root
+describing DTO fields is a refusal rather than silence; a nameless `@Component` keeps the
+container's naming convention out of the file; the code of a `#%` script is unread while a
+`getBean("…")` key quoted inside it is read.
+
+The skill page `skills/letapis/references/corpus.md` walks through the lens on a hybris tree.
+
 ## 26.1213.1
 
 You do not need to change any setting for this release: `/api/v1/health` now names which failure
