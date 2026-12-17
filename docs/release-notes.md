@@ -9,6 +9,18 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1217.2
+
+The call map reads more of what your code says, and its answers say where each link came from. A name used as a value now counts: in Python the value passed as a keyword argument and the value of a default parameter, and in TypeScript and JavaScript the value of a default parameter, are reported as reads of that name, so a lookup no longer misses a use that hides inside a call or a signature. Every row of `callers` may carry `via`, the labels of the edges behind that row: an impex import writes `translator=`, `processor=` or `cellDecorator=` and the class it names arrives labelled, while a call written in code carries no `via` at all.
+
+Impex reading covers `cellDecorator=` beside the two modifiers above: the decorator class reaches the map like any other named class. Scripts embedded in an import or in a process definition stay unread, and the answer now says why: the Groovy reading takes `.groovy` files, and markup hands it nothing.
+
+The `spring` and `hybris` readings judge a tag by the namespace it stands in. A document whose beans namespace is bound on a wrapper root answers the same edges as the flat form of the same document, and a tag of a declared foreign vocabulary no longer yields a key from inside a recognised one.
+
+`list_folders` names the extensions the call map reads under `parsers.map_reads`. An absent key means the answer carries no table, not a declared absence.
+
+Nothing here needs action from you: the answer fields only grow, and the readings keep their names and settings.
+
 ## 26.1217.1
 
 A SAP Commerce tree and a pure Spring project now have readings of their own, and the folder says which one it wants. Set `parser="hybris"` on a SAP Commerce tree: the map answers bean keys from Spring markup and Java annotations, plus hybris process definitions (`bean="…"` on an `<action>` under the processdefinition namespace) and imports — the `springId` column, `bean='…'` attributes, `getBean("…")` strings, and the classes named by the `translator=` and `processor=` modifiers. Set `parser="spring"` on a pure Spring project: beans, aliases and reference forms under the beans namespace, and the annotation keys in Java. Under either parser the answer carries `registrations` and `named_at` as before.
