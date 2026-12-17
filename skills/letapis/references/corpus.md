@@ -200,11 +200,11 @@ folder's own choice is the `parser` field of its row.
 map opens for reading with no lens declared.** Where `lenses` and `cut` are names you may write
 into a folder, `map_reads` is a fact about this build: a flat sorted list of the extensions the
 map reads by its own path, and an extension missing from it is not proof the map cannot read that
-material. Absent means the engine never declared the table — not a measured zero; an empty list
-means a manifest declared none; a populated list names the extensions this build reads. Membership
-says the map *opens* such files, not that reading them yields edges: a reader's refusals travel
-with it and land in `blast_radius` as `skipped_on_purpose` (an `.impex` file with no `hybris`
-lens is the standing case).
+material. If the key is absent, this answer does not provide the table — it is not a measured
+zero; an empty list means a manifest declared none; a populated list names the extensions this
+build reads. Membership says the map *opens* such files, not that reading them yields edges: a
+reader's refusals travel with it and land in `blast_radius` as `skipped_on_purpose` (an `.impex`
+file with no `hybris` lens is the standing case).
 
 **A name and a map read the folder differently, and `blast_radius` shows it.** A bare name applies
 to every file whose extension its lens covers. A map gives a lens only to the extensions it lists,
