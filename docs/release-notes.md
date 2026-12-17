@@ -9,6 +9,12 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1217.1
+
+A SAP Commerce tree and a pure Spring project now have readings of their own, and the folder says which one it wants. Set `parser="hybris"` on a SAP Commerce tree: the map answers bean keys from Spring markup and Java annotations, plus hybris process definitions (`bean="…"` on an `<action>` under the processdefinition namespace) and imports — the `springId` column, `bean='…'` attributes, `getBean("…")` strings, and the classes named by the `translator=` and `processor=` modifiers. Set `parser="spring"` on a pure Spring project: beans, aliases and reference forms under the beans namespace, and the annotation keys in Java. Under either parser the answer carries `registrations` and `named_at` as before.
+
+Under `parser="spring"` a process definition or an `.impex` file yields no edges and declares a refusal naming `hybris`, so a folder still set to the old name learns which reading answers it. Without a lens, an `.impex` file opens saying it reports nothing. The name is never inferred from file content, and `list_folders` lists what this engine knows under `parsers.lenses`.
+
 ## 26.1216.1
 
 Java and Groovy need neither a setting nor a re-index: both join the call map as the engine updates,
