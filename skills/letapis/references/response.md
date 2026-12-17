@@ -371,9 +371,9 @@ twelve.
 **A caller row can carry `via`, and when it does the edge was born of data rather than a call.**
 Each row of `callers` is `{file, caller_scope, lines}`; `via` lists the labels of the edges behind
 that row, and is present only when the class was *named by data or configuration* instead of
-invoked — an impex import writes `translator=` or `processor=` and the class it names arrives
-labelled, `via: ["translator modifier"]`. A call written in code carries no `via` field at all, so
-its absence is the ordinary case and reads "a real call, not a named reference".
+invoked — an impex import writes `translator=`, `processor=` or `cellDecorator=` and the class it
+names arrives labelled, `via: ["translator modifier"]`. A call written in code carries no `via`
+field at all, so its absence is the ordinary case and reads "a real call, not a named reference".
 
 **Several fields name what the lookup did NOT read, and they are what turns a zero into an answer.**
 

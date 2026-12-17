@@ -235,8 +235,8 @@ a hybris tree holds.** `spring` covers `.xml` — beans, aliases and reference f
 beans namespace — and `.java`, where the annotation strings land on top of the ordinary reading.
 `hybris` covers the same two plus hybris process definitions — `bean="…"` on an `<action>` under
 `http://www.hybris.de/xsd/processdefinition` — and `.impex`, the data side: the `springId` column,
-`bean='…'` attributes, `getBean("…")` strings and the classes named by `translator=`/`processor=`
-modifiers. On a hybris tree set the bare name —
+`bean='…'` attributes, `getBean("…")` strings and the classes named by `translator=`,
+`processor=` or `cellDecorator=` modifiers. On a hybris tree set the bare name —
 `mcp__<engine>__update_folder(path="/path/to/hybris-tree", parser="hybris")`; on a pure Spring
 project set `parser="spring"` — and the name is never inferred from file content. Under `spring`, a
 process document or an `.impex` file yields no edges and declares a refusal naming `hybris`, so a
