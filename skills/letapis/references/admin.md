@@ -92,6 +92,18 @@ refused, so nothing partial came back, and asking again returns the same refusal
 a tighter filter, a smaller `limit`, fewer fields. It is not the spilled answer of `answer_too_large`
 ([research.md](research.md)): that one is a large result the engine stores for you to fetch.
 
+## The engine's tools have left the list
+
+**Behind an HTTP MCP server, an outage can take that engine's tools out of your list.** The server
+coming back does not put them back by itself — a call does. Call `mcp__<engine>__search` directly,
+not through the host's tool lookup: the first call that reaches the server reconnects, and the
+other tools return with it. A refused call means the server is still down, not that this session
+has no engine. Neither `/mcp` nor a restart of the session is needed.
+
+This was seen with Claude Code, where `search` is loaded up front and so stayed callable while the
+deferred tools were gone. Another host, or a setup that defers `search` too, may behave
+differently.
+
 ## Two failures that look like engine faults and are not
 
 **A watched clone that nobody pulls.** The engine answers from the state the files had when they
