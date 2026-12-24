@@ -51,6 +51,11 @@ removing right now is refused at once with `status: "error"` and `error: "remova
 nothing is indexed. The `operation_id` in that answer belongs to the removal, not to a deep index:
 polling it tells you when the removal ends, which is when to call `deep_index` again.
 
+**A document the extractor reads needs a second run.** The first one hands the file over and counts it in
+`files_posted`; its text comes into the scope from the next `deep_index` on the same path, once it is
+read. `files_not_read` counts files the extractor did not take now, with `not_read_reasons`; run again
+later.
+
 ### See its shape before asking about it
 
 ```python
@@ -58,7 +63,7 @@ mcp__<engine>__get_research_structure(scope_id="descriptive-name")
 ```
 
 Chapters and sections come from the outline the document carries in itself. Today that means the
-bookmarks of a PDF and nothing else: a `.docx`, an `.epub`, a markdown file never had one to
+bookmarks of a PDF, read by the engine or by the extractor, and nothing else: a `.docx`, an `.epub`, a markdown file never had one to
 begin with, and no amount of re-indexing gives them a tree. Figures and tables are not built at
 all, by anyone, ever.
 
@@ -97,6 +102,10 @@ at all; they come back in `unparented_sections`, where the rule has nothing to a
 Order runs per document, and inside one chapter's list the file is always the same, so nothing
 jumps there. Two documents meet in the list of CHAPTERS, and they look like a repeated zero: both
 top chapters carry `order: 0`, and `file_path` is what tells them apart.
+
+`pages_unread` maps a document to the pages of it that gave no text, in the shape a search hit carries
+([response](response.md)). What stands on them is not in the scope. The field is absent when every
+document was read whole.
 
 `stats.truncated` is true when a count stopped at the query ceiling, so the numbers under it are
 floors rather than totals.

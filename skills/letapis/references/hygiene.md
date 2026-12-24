@@ -74,7 +74,7 @@ need opposite things done to them:
 | `low_signal` | the body is empty or nearly so | a forget, when it is genuinely scaffolding or a stray note |
 | `stale` | older than `stale_factor` × its kind's half-life — the multiplier is a parameter of the scan, not a constant | **not** a forget. Old is not wrong; a durable decision stays true for years. Read it and ask whether it still holds |
 | `no_provenance` | the episode does not say where it came from | a labelling gap. Worth backfilling, never worth deleting over |
-| `isolated` | no causal links to anything else | informational, rarely actionable |
+| `isolated` | the episode has no project, or is the only one in each of its projects, so nothing stands before or after it | informational, rarely actionable; a missing project is worth adding |
 | `unchecked` | the record was written without being compared with memory: its writer passed `verdict: unchecked`, or the reranker or the search did not answer | a gap in the comparison, not in the record. Read it and decide whether it repeats something memory already holds |
 | `repeated_lesson` | a lesson with at least `repeat_threshold` cases (default `3`) recorded against it. Only with `with_graph=True`; the row carries `cases` | the same lesson keeps being learned again, which means whatever it was meant to guard is not holding. The row is about that thing, not about the record |
 

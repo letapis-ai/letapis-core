@@ -33,6 +33,7 @@ unidentified.
 | `storage` | the store this engine leans on: `state`, plus `qdrant_version`, `qdrant_commit`, `transport` (`grpc` / `rest`) and `port`. `unknown` instead of a version means the store did not answer near start, and the engine does not guess |
 | `reranker` | `state` from the last outcome the engine saw, not from a config switch: `off` when configured out, `unknown` until a call has been made (the `note` then counts documents left unscored if the engine declined to send), `ok` while the last call answered — naming unscored documents if some remained — and `degraded` with the last error after a failure |
 | `embeddings` | the embedder's own ledger, the row below |
+| `extractor` | the program that reads documents for the engine, when one is connected: [its own row](#the-extractor-row) |
 
 ### The `embeddings` row
 
@@ -70,6 +71,46 @@ a slow server under indexation looks exactly like a hung one. The engine knows n
 the embedder nor where it runs, so it cannot say which of the two a silence is, and does not decide
 for its owner.
 
+### The `extractor` row
+
+The extractor is a separate program that reads what the engine does not: spreadsheets,
+presentations, PDFs with pictures or empty pages; scans only with its optional reader for them.
+It is connected with `reading.url`; without that setting the row says `off` and
+nothing here concerns you.
+
+| `state` | When |
+|---|---|
+| `off` | `reading.url` is not set |
+| `unknown` | it has not answered yet, or its answer could not be read |
+| `ok` | it answers, and every format it names has a working reader. A `note` may still name a reader it does without |
+| `degraded` | it answers and cannot do all of its work: its disk is full, its reading process does not run, or a format has no working reader. `note` says which |
+| `down` | it does not answer; `note` carries the error |
+
+| Field | What it is |
+|---|---|
+| `readers` | what it reads now: `name`, `extensions`, `version` of each reader |
+| `unavailable_readers` | readers that do not work: `name`, `reason`, `extensions`. An empty `extensions` means no format is lost by it |
+| `waiting` | files not read yet, counted by reason: `{"to_be_sent": 12}` |
+| `out_of_reach` | files that wait and will not be sent: the folder's rules no longer take them, the folder hides `.letapis/`, where the text would go, or the file is gone from the disk |
+| `sent` | files the extractor has and has not answered for |
+| `oldest_sent_s` | how long ago the oldest of those was sent, in seconds; `null` when there is none |
+
+The fields after `note` are absent when the state is `off`. The common reasons in `waiting`:
+
+| Reason | What it waits for |
+|---|---|
+| `to_be_sent` | its turn, or the extractor to answer |
+| `unserved_extension`, `ext`, `reader_unavailable` | a working reader for this format |
+| `needs_runtime_unavailable`, `no_room_for_it`, `read_failed`, `landing_failed`, `task_lost`, `cancelled`, `not_found`, `record_unreadable` | something around the file. The engine tries again by itself, after a pause that grows to an hour |
+| `crash`, `timeout` and any other | the file itself was the trouble. It is tried again after a pause that grows to a day, and at once when the file or its reader changes |
+
+A file refused for good — damaged, too big, no text on any page — does not wait. It is counted as
+`parse_failed`, its `error` begins with `not_read:`, and it is taken again when the file or its reader
+changes.
+
+`sent` standing above zero with a growing `oldest_sent_s` means the extractor took a file and is
+silent about it: look at the extractor. `get_embedding_errors` names the files one by one.
+
 ## The `gap` block
 
 How many files have no vector, and why each of them has none. It is a snapshot for the same reason
@@ -86,11 +127,12 @@ and a background loop fills it every fifteen minutes. The cost follows the gap, 
 
 ### The reason classes
 
-Each file with no vector falls into exactly one class, chosen in this order — a recorded error
-outranks an inferred state, and what the store holds outranks what a record claims about itself:
+Each file with no vector falls into exactly one class, chosen in this order — after a file that waits
+for the extractor, a recorded error outranks an inferred state, and what the store holds outranks what a record claims about itself:
 
 | Reason | The file |
 |---|---|
+| `waits_for_the_extractor` | the extractor has not read it yet; the engine sends it by itself. A document it has read is not counted: its text is a file of its own |
 | `failed` | a recorded embedding error: a call was attempted and the model refused it |
 | `parse_failed` | a recorded parse error: the file could not be read into text |
 | `never_attempted` | chunk rows exist in the store; nothing has asked to embed them |
@@ -132,7 +174,8 @@ starts.
 A single slow step is not a fault by itself. A cut that outlives `indexing.cut_deadline_s` is refused
 with `Parse timeout` and leaves the list; a call that waited longer than `indexing.cut_queue_s` for a
 free thread is refused with `Parse queue timeout`. Both show among the errors of the indexing pass
-(`result.errored` and `result.error_texts` of the operation), and the next pass tries the file again.
+(`result.errored` and `result.error_texts` of the operation), and a later pass tries the file again:
+after `Parse timeout`, three attempts in all on the same content.
 
 ## The `loop` block
 

@@ -297,6 +297,10 @@ answers one question — is this an excerpt, and does the page go on — and the
 prompt is opening the file. If you catch yourself saying what an unread section contains, this
 field did not tell you.
 
+**In a PDF read by the extractor the entries can be the document's own bookmarks.** The text is cut by size and
+not at them, so `section` names the chapter most lines of the excerpt stand in; the excerpt may open
+with the end of `before` or run on into `after`.
+
 **How good the naming is depends entirely on the material:**
 
 | Material | What you get |
@@ -313,6 +317,18 @@ of source, it is the parser talking; fall back to reading.
 `structural_context: false` switches the whole field off, and that also spares the one extra store
 round-trip it costs. Worth doing when you are scanning a list of paths and never intend to read a
 hit through.
+
+## `pages_unread` — part of this document is not in the index
+
+```json
+"pages_unread": {"unread": 3, "of": 412, "why": {"no_text": 3}, "empty": 1}
+```
+
+The document was read, and `unread` of its pages gave no text. `why` counts them by reason: `no_text` is
+a scan or a picture, and other words name what went wrong. `empty` counts blank sheets apart, and `of` is
+missing when the total is not known. **Finding nothing about a subject in such a document proves nothing**:
+it may stand on a page nobody read. Open the document. The field is absent when every page was read, when
+the reader does not count pages, and under `structural_context: false`.
 
 ## `folders_unreachable` — rows kept because their folder is gone from the disk
 
@@ -474,7 +490,8 @@ counts, and only the last one is in here.
 
 **`index_reasons` says why the last pass cut what it cut.** It is a count per word of the verdict
 the scan reached about each file: `new`, `size_changed`, `hash_changed`, `no_embeddings`,
-`handler_changed`, `handler_version_changed`, `changed_while_read`, `read_error`, `stat_error`, and
+`handler_changed`, `handler_version_changed`, `reader_offered` (an extractor can read the file now),
+`cut_retry` (another attempt after `Parse timeout`), `changed_while_read`, `read_error`, `stat_error`, and
 `batch_error` for a batch the store failed to answer. It sits in the whole record of a folder
 (`list_folders` with `folder`, or `full=true`) and in `result.index_reasons` of an indexing pass in
 `get_operation`. A folder you did not touch that keeps coming back with `hash_changed` is being

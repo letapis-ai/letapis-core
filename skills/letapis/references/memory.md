@@ -442,15 +442,21 @@ Oversized episodes hurt twice — as noise in memory, and as a wall of text on r
 
 ## Following the thread
 
-Episodes within the same project link chronologically, and you can walk that line in either
-direction from any point:
+Episodes of the same project stand in a line by date, and you can page along it in either direction
+from any point:
 
 ```python
 mcp__<engine>__ena_walk_timeline(episode_id="episode-xxx", direction="backward", k=5)   # or "forward"
 ```
 
-`ena_get_context(include_causal=true)` returns a bounded skeleton of the same links alongside each
-recalled episode.
+`ena_get_context(include_causal=true)` returns a short window of the same line beside the best matches,
+with a count of what lies beyond it.
+
+**These are neighbours in time, not causes.** The line is worked out from the dates when you ask, so an
+episode recorded late stands where its date puts it, and a forgotten one is not in it. An episode with
+no project or no readable date has no neighbours. `k` is capped at 1000. A page that cannot be served
+whole is refused, and the message names the limit; in `include_causal` such a window is listed as
+omitted, with the reason.
 
 ## When recall comes back empty
 

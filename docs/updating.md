@@ -117,6 +117,9 @@ list — it is what you *expect* to find in the other slot, and the engine refus
 switch to something else. Restart the row from the panel afterwards; the engine never restarts
 itself.
 
+**Clear `reading.url` before going back to a version earlier than 26.1224.1.** Those engines, with an
+extractor connected, can delete the repositories cloned through the engine, `~/.letapis/workspace`.
+
 **Installing an engine for the first time is not something the button does.** It updates an
 engine that is already there — there has to be one to ask. First installation is
 [ONBOARDING.md § 6](../ONBOARDING.md#6-the-engine).

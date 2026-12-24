@@ -9,6 +9,48 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1224.1
+
+**Connect the document extractor only to this version or a newer one.** The extractor is a separate program that reads PDF, Word, Excel and PowerPoint files for the engine; you connect it with `reading.url` in `config.yaml`. An earlier engine with that setting on can delete the repositories you cloned through it, `~/.letapis/workspace`: it took the folder for text the extractor had left behind. This version removes only a folder whose own record names the document it was read from, and never its data folder. If you go back to an earlier version, clear `reading.url` first.
+
+Without an extractor there is no setting to change. PDFs already in the index are cut again once, on the next pass over their folder. `ena_get_context` no longer takes `max_depth`; a call that still sends it is answered as if it did not.
+
+### Documents are read by the extractor, and none is dropped in silence
+
+With `reading.url` set, the engine asks the extractor which formats it reads and hands it those files. Formats the engine opens itself stay with it: text, `.docx`, and a PDF in which every page has text and none has a picture. A PDF with an empty page or a picture goes to the extractor. To hand over a format the engine reads itself, name it in `reading.parsers`, for example `".docx": extract`.
+
+The text is laid beside the document, in `.letapis/<file name>/index.md`, and search returns it under the document's own path. The engine needs write access to the folder, and the text goes when the document does. In a git repository, list `.letapis/` in `.git/info/exclude` rather than in `.gitignore`: `deep_index` on a folder follows that folder's `.gitignore` and would skip the texts.
+
+A file that could not be read waits, and the wait survives a restart. When the extractor comes back, or a reader for the format appears, the engine sends the file itself; you do not reindex. While a changed file waits, its former text keeps answering.
+
+One limit: the `extensions` filter of `search` sees the text as `.md`. With `extensions=["pdf"]` a document read by the extractor is found by its file name only. Leave the filter out, or narrow by `folder`.
+
+### `/api/v1/health` and `get_embedding_errors` say what is waiting
+
+`dependencies` has a new `extractor` row: `state`, a `note` with the cause, the `readers` and `unavailable_readers`, how many files are `waiting` by reason, how many were `sent`, and how many are `out_of_reach`. Without an extractor the row says `off`.
+
+`get_embedding_errors` and the `gap` block have a new reason, `waits_for_the_extractor`. It asks nothing of you: `error` says what the file is waiting for now. When a person has to act, the file carries `what_to_do`. If you match the list of reasons in a script, add the new one. [health.md](health.md) describes every field.
+
+### A hit says which chapter it is from and which pages nobody read
+
+For a PDF read by the extractor, `structural_context` names the chapter from the document's bookmarks, and `get_research_structure` builds its tree from them. When some pages gave no text, a hit carries `pages_unread`: how many, of how many, and why. Nothing on those pages is in the index, so finding nothing there proves nothing. `get_research_structure` gives the same count per document.
+
+### Forgetting a document takes its text with it
+
+`forget_document` and `restore_document` now cover the text the extractor laid, and answer with `nodes_left`: how many records the call did not reach. Two statuses are new. `partial` means call again to finish. `in_progress` means the work is longer than one call and goes on; the same call later tells the outcome. A file being written at that moment is hidden at once. The folder calls answer `in_progress` too, and count the files being written in `still_written`.
+
+### A file that runs out of time is tried three times
+
+A file refused with `Parse timeout` is taken again on later passes, three attempts in all on the same content. After that it waits until the file changes or a new version of the engine cuts that format differently. The error names the attempt. The cut is now told to stop, so its thread is usually free again soon. Before, such a file was tried on every pass without end.
+
+### The timeline in memory is read from dates
+
+`ena_walk_timeline` and `include_causal` now work out what stands before and after a record from its date and its projects, at the moment you ask. A record added with an earlier date, or one that was forgotten, no longer leaves a gap. These are neighbours in time; one did not necessarily lead to the other. A page too large to be served whole is refused with the limit named. `isolated` in `ena_hygiene_scan` now means a record with no project, or the only one in each of its projects.
+
+### The engine keeps answering while it works
+
+Walking a large folder and cleaning up after deleted files no longer hold up search. Large text files are cut in one pass, and a long PDF no longer keeps every page in memory while it is read.
+
 ## 26.1217.2
 
 The call map reads more of what your code says, and its answers say where each link came from. A name used as a value now counts: in Python the value passed as a keyword argument and the value of a default parameter, and in TypeScript and JavaScript the value of a default parameter, are reported as reads of that name, so a lookup no longer misses a use that hides inside a call or a signature. Every row of `callers` may carry `via`, the labels of the edges behind that row: an impex import writes `translator=`, `processor=` or `cellDecorator=` and the class it names arrives labelled, while a call written in code carries no `via` at all.

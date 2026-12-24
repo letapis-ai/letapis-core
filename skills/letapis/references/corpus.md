@@ -265,6 +265,32 @@ setting: follow the change with `force_reindex` on the folder, or search by mean
 answering from the old chunks and gives no sign of it. `cpp` is a lens only and needs no reindex; a
 name that sits in both lists changes both.
 
+### Documents the engine does not read itself
+
+Spreadsheets, presentations, and PDFs with pictures or empty pages are read by the **extractor** (scans only
+with its optional reader for them), a separate program the
+engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
+`dependencies.extractor`, where `off` means none is connected and such files are not in the index.
+
+- **Who reads what.** The extractor names its formats itself. A format the engine opens stays with the
+  engine: text, `.docx`, and a PDF in which every page has text and none has a picture; a PDF with an
+  empty page or a picture goes to the extractor. `reading.parsers` hands over more, for example
+  `".docx": extract`.
+- **Where the text goes.** Beside the document, in `.letapis/<file name>/index.md`. A hit carries the
+  document in `path` and that text file in `id`. The folder's rules judge the text by its document:
+  `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
+  text, and its documents are counted in `out_of_reach`.
+- **`.letapis/` belongs to the engine.** Do not edit it: it is rewritten when the document changes and
+  removed when the document goes. To keep it out of git, use `.git/info/exclude`; `deep_index` on a
+  folder follows that folder's `.gitignore` and would skip the texts.
+- **The `extensions` filter sees the text as `.md`.** With `extensions=["pdf"]` a document read by the
+  extractor is found by its file name only. Leave the filter out, or narrow by `folder`.
+
+**A document that is not read yet waits, and there is nothing to run.** The engine sends it when the
+extractor answers, when a reader for its format appears, and after a pause when a reading failed.
+`get_embedding_errors` lists such files with `reason: "waits_for_the_extractor"`, and `error` says what
+each one waits for. Reindexing does not hurry them.
+
 ### Long jobs run in the background, and you have to collect them
 
 Indexing a folder does not finish inside the call. It returns an **`operation_id`**, and the work
@@ -294,13 +320,15 @@ is in the description of `get_operation`. An operation that failed by exception 
 `error.message` and no `code`. Either way, `error` means the operation did not do what it was
 asked, so read the code before you read the counts.
 
-**A file refused for time is named in the pass's errors, and the next pass tries it again.** The
+**A file refused for time is named in the pass's errors, and a later pass tries it again.** The
 cut of one file (reading it, parsing it, building its outline) runs in a pool of its own threads
 under two limits. A file whose cut runs longer than `indexing.cut_deadline_s` is refused with a
 `Parse timeout` error; a file that finds no free thread in the pool within `indexing.cut_queue_s`
 is refused with `Parse queue timeout`. Both appear in `result.error_texts` and leave the status of
-the pass as it is, like any other file the parser refused. A hung cut cannot be stopped, so it keeps
-its thread until it ends and its file is not taken again meanwhile; the folder's pass, stopping its watch,
+the pass as it is, like any other file the parser refused. After `Parse timeout` the same content gets
+three attempts in all, and the error counts them; then the file waits until it changes or a newer
+engine cuts its format differently. The cut is told to stop, and one deep in a single long call hears it
+only when that call returns: until then it keeps its thread and its file is not taken again; the folder's pass, stopping its watch,
 `remove_folder` and `forget_folder` are no longer held by it. A handful of such files on a large
 corpus is a reason to look at those files, not at the engine; many of them at once is a reason to
 read `steps` in the engine's `/api/v1/health` (see its health page) before raising either limit.
@@ -366,7 +394,8 @@ mcp__<engine>__forget_document(path="/path/to/archive/old_plan.md",
 ```
 
 The file node is marked, and the mark — reason included — cascades to every node indexed from
-that file: its chunks, and the chunks and outline `deep_index` built from it. Search excludes
+that file: its chunks, the text the extractor laid for it, and the chunks and outline `deep_index`
+built from it. Search excludes
 them by default; `include_forgotten: true` on `search` brings them back into the answer. You can
 still open the file directly, and the audit trail can find it again.
 
@@ -380,6 +409,18 @@ still open the file directly, and the audit trail can find it again.
 **Related calls:** `forget_folder(folder, reason)` hides a whole subtree in one go;
 `restore_document` and `restore_folder` undo either; `list_forgotten_documents` shows the audit
 trail with the reason and the time.
+
+**Read `status` in the answer; a call can end before the work does:**
+
+| `status` | What it means |
+|---|---|
+| `forgotten`, `restored` | done. If the file was being written at that moment, `message` says that whatever the write adds follows by itself |
+| `partial` | `nodes_left` records were not reached; make the same call again |
+| `in_progress` | the work is longer than one call and goes on. The same call later tells the outcome |
+| `no_match`, `not_forgotten` | nothing to do: the file is forgotten already or unknown, or it was not forgotten |
+
+`partial` comes from the two document calls. The folder calls count the files being written at that
+moment in `still_written`; those finish by themselves.
 
 **Write the reason for the person who finds it in a year** — same discipline, and the same
 worked examples, as for correcting a memory: [memory](memory.md) § Write the reason.
