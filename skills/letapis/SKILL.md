@@ -46,8 +46,27 @@ The joining pattern also differs by client: some compose `mcp__<engine>__search`
 `<engine>_search` with no `mcp__` at all. A bare `search` resolves to nothing in either — the
 tool is always reached through its server.
 
-**More than one engine is a normal setup, and then the prefix is a real choice.** Each registered
-engine has its own corpus and its own store: point one at the work you have in hand and another at
+**More than one engine is a normal setup, and there are two ways to name the one you mean.** Your
+tool list shows which you have:
+
+- **One server per engine** — the same tools appear twice under different prefixes. The prefix
+  picks the engine.
+- **One server over several engines** — the tools appear once, and each takes an `engine`
+  parameter. Its description lists the names, say `local` and `global`:
+
+```
+mcp__<server>__search(query="…", engine="global")   # that engine
+mcp__<server>__search(query="…", engine="all")      # every engine, answers side by side
+mcp__<server>__search(query="…")                    # the default engine ALONE
+```
+
+Leave `engine` out and only the default engine is asked. When it finds something, nothing in the
+answer says the others were not asked, so name the engine in every call; each answer then carries
+the `engine` it came from. `all` is for tools that look things up — a call that changes something
+names one engine. If your tools show no `engine` parameter, do not send one.
+
+Either way it is a real choice. Each registered engine has its own corpus and its own
+store: point one at the work you have in hand and another at
 reference material you consult but do not edit, and you get two different answers to the same
 query — correctly, because you asked two different corpora.
 
