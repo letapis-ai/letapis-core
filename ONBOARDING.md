@@ -6,7 +6,8 @@ know it worked**, and where the long version lives if something goes wrong.
 Budget about an hour. Most of it is downloads; the parts that need you take a few minutes each.
 
 The stack is five programs, and the panel starts all of them. Nothing here runs in the cloud:
-everything is on your machine, and the only thing that ever leaves it is the licence check.
+everything is on your machine. The engine and the panel go online for two things only: to check the
+licence and to ask whether there is an update.
 
 **How to read the commands on this page.** Anything in a black box is for you to paste into a
 terminal — either to *do* something (download the models, unpack the engine) or to *check* that a
@@ -31,15 +32,14 @@ stays silent. You never need to type an FYI box for the installation to succeed.
 |---|---|---|
 | **OS** | macOS **13.0** or newer | the panel's minimum system version |
 | **Chip** | Apple silicon | the models run on the GPU through Metal |
-| **Memory** | **16 GB** or more | the two models together hold roughly 3 GB resident (see [models.md](docs/models.md)); the engine and Qdrant want their share on top |
+| **Memory** | **16 GB** or more | the two models together hold roughly 3 GB resident (see [models.md](docs/models.md)); the engine and Qdrant want their share on top. Qdrant's share grows with the index — about 2 GB for a million points, on Qdrant 1.21 or newer |
 | **Disk** | **~1.6 GB** to install, plus room for the index | the two models ~1.2 GB, the engine ~240 MB, Qdrant ~70 MB, the panel ~20 MB, llama.cpp ~20 MB. Add another ~240 MB when the first engine update fills the second slot. The index grows in `~/.letapis/qdrant/` as the engine feeds it — plan for that separately |
 | **llama.cpp** | installed | both models run under its `llama-server` |
 | **uv** | installed | how the MCP proxy runs (step 9) |
 | **ripgrep** | installed | how `blast_radius` finds the files to read |
 | **Homebrew** | installed | how the other three get onto the machine |
 
-- [ ] a terminal you are willing to paste commands into. There is no installer, on purpose:
-      you see what happens on your machine, and when something goes wrong you know which step.
+- [ ] a terminal to paste commands into. There is no installer.
 
 ---
 
@@ -99,10 +99,7 @@ will never touch any of them again:
       ├── letapis-bin.yaml
       ├── qdrant.sh            …and the three launch scripts
       ├── embedder.sh
-      ├── reranker.sh
-      ├── qdrant-docker.yaml   …and three cards nothing points at — see "Qdrant in a container"
-      ├── docker.yaml
-      └── podman.yaml
+      └── reranker.sh
   ```
 
 - [ ] `~/.config/letapis/config.yaml` — the **engine's** configuration, already pointing at the
@@ -114,27 +111,19 @@ will never touch any of them again:
       You do not write this file, and you do not need to wait for it — it is there now, before
       the binary it belongs to.
 
-**Want to see what a working machine actually runs?** [`config/default/`](config/default/) in
-this repository holds the same files as they are on ours: the cards, the engine's config and
-Qdrant's, with every value commented. What the panel writes is deliberately shorter: it fills in
-what your machine needs and leaves the rest to the engine's own defaults.
+[`config/default/`](config/default/) in this repository holds a sample of each of these files with
+every value explained. You do not need to copy anything from it: the panel has already written a
+working set.
 
-Take them, take a few lines out of them, or ignore them entirely. They are a reference, not a
-step: the panel already gave you a working set, launch flags included. The embedder's flags
-matter more than they look — on stock defaults that server reserves memory for inputs sixty
-times larger than ours and aborts under indexing load — and the panel writes them for you.
-Nothing here needs copying.
-
-> **When each of the three appears is not the same question, and the panel never writes over
-> one that is there.**
+> **The panel never writes over a file that is already there.**
 >
 > The cards and the engine's config come from a launch that finds no `~/.config/letapis-app/` at
 > all. A panel that already has cards leaves both alone: they are yours.
 >
 > Qdrant's config goes by its card, not by the launch. The panel writes it in the run where it
 > creates `services/qdrant.yaml` itself — the launch above on a fresh machine, or a later one
-> where a card you never had is added. A card that was already on disk is somebody's else work,
-> and the panel writes nothing beside it.
+> where a card you never had is added. If the card was already on disk, the
+> panel writes nothing beside it.
 >
 > To start from scratch, remove `~/.config/letapis-app/` and `~/.config/letapis/` before
 > launching — that throws away any service cards you had changed.
@@ -193,8 +182,7 @@ configuration file is not there.
 
 ## 5. The two models
 
-Both are public downloads, about 610 MiB each. **The commands rename the files** — the service
-cards look for the names on the left.
+Both are public downloads, about 610 MiB each.
 
 - [ ] Download them:
 
@@ -208,12 +196,10 @@ curl -L -o ~/models/Qwen3-Reranker-0.6B.Q8_0.gguf \
   https://huggingface.co/ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/resolve/main/qwen3-reranker-0.6b-q8_0.gguf
 ```
 
-**Note that both commands rename the file.** On the hub they are `harrier-0.6b-Q8_0.gguf` and
-`qwen3-reranker-0.6b-q8_0.gguf`; the service cards look for the names on the left. Download them
-any other way and you must either use these names or point the cards at the real paths
-([services.md](docs/services.md) shows how). A file the card cannot find gives a readable
-`FATAL: model weights not found` in the row's log. Not a mystery, but not a working stack
-either.
+**Both commands rename the file.** The service cards look for `harrier-oss-v1-0.6b-Q8_0.gguf` and
+`Qwen3-Reranker-0.6B.Q8_0.gguf` in `~/models`. If you download them another way, give them these
+names or put the real paths into the cards ([services.md](docs/services.md) shows how). When a file
+is not found, the row's log says `FATAL: model weights not found`.
 
 - [ ] Press **Start** on the **Embedder** row, then on the **Reranker** row.
 
@@ -261,18 +247,13 @@ The engine goes under `~/.local/letapis-core/`, and the layout is the engine's o
 └── letapis-current -> ota_0/letapis.app     the entry point, a link
 ```
 
-There are two slots, and an update always fills whichever one is free, so after your first
-update this link points at `ota_1`, after the next one at `ota_0` again. Which slot is current is
-never something you need to know: the link is the answer.
+There are two slots. An update fills the free one and moves the link to it.
 
 The panel starts the engine **through the link**, never through a slot directly:
 
 ```
 ~/.local/letapis-core/letapis-current/Contents/MacOS/letapis
 ```
-
-That is the whole reason the link exists: the panel keeps one fixed path and never has to know
-which version is current, and an update is a single rename of the link.
 
 - [ ] Put it where the panel starts it from — three commands, and the third one is a link, which
       is why this is not a drag in Finder:
@@ -315,7 +296,7 @@ curl -s 127.0.0.1:3131/api/v1/health
 ```
 
 The answer names the Qdrant the engine runs on (`dependencies.storage`: version, transport, port).
-A Qdrant older than 1.20.0 carries a note there; [updating.md](docs/updating.md) says how to
+A Qdrant older than 1.21.0 carries a note there; [updating.md](docs/updating.md) says how to
 replace it.
 
 Every refusal this step can produce, and what each one asks you to do: [licence.md](docs/licence.md).
@@ -338,141 +319,26 @@ Every refusal this step can produce, and what each one asks you to do: [licence.
 
 ---
 
-### Who can reach the engine
+### An access key
 
-The engine listens on the loopback address with **no key**, and it accepts requests from any
-origin. That is deliberate: this is your machine, and a key here would have to be repeated in
-every client's config — including the proxy in step 9, which would then refuse to start until
-you fixed it too.
-
-The part worth knowing: a web page open in your browser can also reach a loopback address. So
-while the engine is running, a page you visit could in principle ask it what is in your index,
-or start indexing a folder. Nothing on the open web knows the engine is there, but the
-protection is that nobody is looking, not that the door is shut.
-
-If that is not a trade you want, `~/.config/letapis/config.yaml` takes a key and a narrower
-list of callers:
+The engine listens on this machine only. Out of the box it asks for no key. To let in only the clients
+that know one, add it to `~/.config/letapis/config.yaml` and restart the engine:
 
 ```yaml
 server:
-  api_keys: ["pick-your-own"]
-  cors_origins: ["http://127.0.0.1:8000"]
+  api_keys:
+    - key: pick-your-own
 ```
 
-Set it and every client needs the same key — the proxy reads it from `LETAPIS_API_KEY`. Leave
-it and the stack works out of the box, which is why it ships this way.
-
----
-
-## Qdrant in a container instead
-
-letapis installs Qdrant as an ordinary program, and the container path is not the default. It
-is still supported, and this section goes both ways: **[to the container](#moving-to-the-container)**
-if you want it, **[off it](#moving-off-the-container)** if you are on one already. They are not
-the same amount of work, and each says its own price below.
-
-Two things hold for both, and they are the only two.
-
-**One Qdrant line in the list, exchanged rather than added.** Port 6333 belongs to one program at
-a time. A second line leaves two cards fighting over the port, and the row that loses sits red
-with nothing to explain it.
-
-**The same order around the swap: Stop, swap, ↻, Start.** Stop the Qdrant you are leaving before
-you touch any file — it is holding 6333, and the one you are moving to cannot have the port while
-it is up. Press **↻** at the top of the window afterwards: that is what makes the panel re-read
-the list from disk, and without it the window goes on showing the card it loaded at launch
-([services.md](docs/services.md)). On a service row **↻** means something else — Restart.
-
-Skip the Stop and you land in the trap from step 4, harder than anyone else can: the new Qdrant
-fails to bind, the one you were leaving answers `healthz` from the same port, and the row goes
-green about the program you were trying to get rid of. `grep -c "Address already in use"
-/tmp/letapis-qdrant.log` is what tells them apart.
-
-### Moving to the container
-
-**What you need:** Docker Desktop or Podman installed, and `qdrant-docker.yaml` in your
-`services/`. On an install made from this page it is there — the panel wrote all three container
-cards at step 3 and points at none of them, so there is no yaml to write. If it is not there,
-your install predates those cards; copy it, and the runtime card you want, out of
-[`config/default/letapis-app/services/`](config/default/letapis-app/services/).
-
-- [ ] Press **Stop** on the Qdrant row first, and check the port is free:
-      `lsof -nP -iTCP:6333 -sTCP:LISTEN` should answer nothing.
-- [ ] In `~/.config/letapis-app/services.yaml`, replace the Qdrant line:
-
-```yaml
-services:
-- conf: ~/.config/letapis-app/services/qdrant-docker.yaml   # was qdrant.yaml
-- conf: ~/.config/letapis-app/services/embedder.yaml
-```
-
-- [ ] Add `docker.yaml` (or `podman.yaml`) above it if you want a row showing whether the runtime
-      itself is up. That one is an addition, not an exchange — it is a different service.
-- [ ] Press **↻**, then **Start** on the Qdrant row.
-
-The Qdrant row now starts a container instead. **Your index does not come with it.** The native
-index is a folder, `~/.letapis/qdrant/storage`; the container keeps its own in a runtime volume,
-`letapis_qdrant_storage`, and starts empty. Re-index, or copy the folder across yourself. Either
-way it is a copy.
-
-### Moving off the container
-
-**What you need:** the Qdrant binary, and — if your install predates the native path — three
-files out of this repository. No container runtime is needed to leave one; you already have the
-one you are leaving.
-
-**Whether the three files apply to you is worth one look.** If `services/` holds `qdrant.sh`
-next to the cards, your install is a recent one: all three container cards are there, and this is
-one line in the list, the same as the other direction. If there is no `qdrant.sh`, your
-`services/qdrant.yaml` is itself the container card — that is what the panel wrote at the time —
-and the native card, its script and Qdrant's own configuration were never put on your machine.
-The panel will not add them now: it does not write over cards it once made.
-
-The rest of this section is written for that second case, three files copied from
-[`config/default/`](config/default/) in this repository:
-
-- [ ] Press **Stop** on the Qdrant row. A container the panel did not stop keeps running and
-      keeps 6333, and the native Qdrant you are about to install will not get the port. Check:
-      `lsof -nP -iTCP:6333 -sTCP:LISTEN` answers nothing.
-- [ ] Install the Qdrant binary — step 4, the download and unpack part.
-- [ ] Copy the native card and its script into your configuration, over the container card:
-
-```bash
-cp config/default/letapis-app/services/qdrant.yaml ~/.config/letapis-app/services/qdrant.yaml
-cp config/default/letapis-app/services/qdrant.sh   ~/.config/letapis-app/services/qdrant.sh
-```
-
-- [ ] Copy Qdrant's own configuration and **put your own home directory in it** — Qdrant does not
-      expand `~`, and a path with one in it makes a folder called `~`:
-
-```bash
-mkdir -p ~/.local/letapis-qdrant
-cp config/default/letapis-qdrant/config.yaml ~/.local/letapis-qdrant/config.yaml
-$EDITOR ~/.local/letapis-qdrant/config.yaml     # /Users/you/... → your home
-```
-
-- [ ] Drop the runtime's own card from `services.yaml` if you had one. The Qdrant line already
-      points at `qdrant.yaml`, so it needs no edit.
-- [ ] Press **↻**, then **Start** on the Qdrant row. You replaced a file the panel had already
-      read, so without ↻ it starts the card it still remembers — the container one.
-
-On an install that already has `qdrant.sh`, none of the copying applies: `qdrant-docker.yaml`
-out of the list, `qdrant.yaml` in, with the same Stop and ↻ around it. The binary is on the
-machine from step 4.
-
-Here too the index stays where it was. The volume keeps what it has, and the native side starts
-with an empty folder.
+Give the same key to the proxy as `LETAPIS_API_KEY` (step 9). With a key set, a request without it, from
+a program or from a web page, is refused; only `/api/v1/health` stays open.
 
 ---
 
 ## 9. Point your assistant at it
 
-This is what the whole stack is for. The MCP proxy asks the engine what it can do and passes it
-through, so a new tool, or a changed description, reaches your client with no work here. **One
-thing does need the proxy itself: the engine's account of what it is for.** The engine hands it
-over at the handshake and the proxy passes it to your client as its instructions — a proxy built
-before that field does not read it, and your assistant goes on working without ever seeing it.
-Update the proxy when you update the engine.
+The MCP proxy connects your assistant to the engine. It asks the engine which tools there are, so a
+new tool reaches your assistant without any work here. Update the proxy when you update the engine.
 
 ### Claude Code: the plugin does all of this
 
@@ -494,7 +360,7 @@ Update the proxy when you update the engine.
 
 ### By hand: any other client
 
-- [ ] Install the proxy. There are two ways, and they differ in more than typing:
+- [ ] Install the proxy, in one of two ways:
 
       **Clone this repository**, then start it from there:
 
@@ -503,8 +369,8 @@ Update the proxy when you update the engine.
       uv run --project ~/letapis-core/letapis-mcp letapis-mcp
       ```
 
-      Versions come from the lock file, and it runs with no network at all. The price is a
-      repository you keep on the machine — put it wherever you like and change the path to match.
+      Versions come from the lock file, and it runs with no network at all. The
+      repository stays on the machine; put it wherever you like and change the path to match.
 
       **Straight from git**, nothing to clone:
 
@@ -512,16 +378,13 @@ Update the proxy when you update the engine.
       uvx --from "git+https://github.com/letapis-ai/letapis-core#subdirectory=letapis-mcp" letapis-mcp
       ```
 
-      The price is that **every start goes to the network**. This stack otherwise never leaves
-      your machine except to check the licence, and this is the one piece that would.
+      This way **every start goes to the network**.
 
 - [ ] Register it with your client — the config blocks for Claude Code, opencode and the others
       are in [letapis-mcp/README.md](letapis-mcp/README.md). Whichever way you installed it, the
       command above is what goes in the client's config.
 
-**A key is not part of this step.** The engine on your own machine answers without one, and the
-proxy sends none. If you later close the engine off with a key, put it in `LETAPIS_API_KEY` and
-the proxy will carry it.
+If you set an access key in step 8, give it to the proxy as `LETAPIS_API_KEY`.
 
 **Worked?** Your assistant lists letapis tools and answers about your own files.
 
@@ -664,71 +527,26 @@ entry), then register letapis the way you had it.
 
 ---
 
-## 9a. One setting worth checking before you index
+## 9a. An older config: check `token_batch_size`
 
-If you installed before 2026-08-27, your `config.yaml` may carry a value that leaves the
-embedder no room to work. It takes half a minute to check.
+Open `~/.config/letapis/config.yaml` and find `token_batch_size` under `embeddings:`. A panel from
+before 2026-08-28 wrote 512.
 
-Open your engine config — the panel wrote it at the path shown on the Engine card — and look at
-the `embeddings:` block:
-
-```yaml
-embeddings:
-  token_batch_size: 2048        # <- this one
-  chars_per_token: 2
-  chunk_size: 1024
-```
-
-**The rule.** Those three numbers decide one thing between them:
-
-```
-window = token_batch_size × chars_per_token
-```
-
-and every chunk, **plus a context prefix the engine adds in front of it (up to 192 characters)**,
-has to fit inside that window. A chunk that outgrows the window is refused by name — the engine
-treats it as a wiring fault rather than trimming your text silently.
-
-With `chunk_size: 1024` the arithmetic is:
-
-| `token_batch_size` | window | chunk + prefix | verdict |
-|---|---|---|---|
-| 512 | 1024 | up to 1216 | **too tight** — the prefix has nowhere to go |
-| 2048 | 4096 | up to 1216 | fine, roughly threefold headroom |
-
-**If yours says 512, change it to 2048 and restart the engine from the panel.** Nothing else in
-the block needs touching, and nothing needs reindexing: this value does not change how text is
-cut, only how much of it travels in one request.
-
-**It is not tied to the embedder's own flags.** You may have seen `--batch-size 512` in
-`embedder.sh` and assumed the two must match. They do not: that flag sizes an internal pass
-inside the server, not the input it accepts. Measured on llama-server 10360 with
-`--batch-size 512`, an input of 2668 tokens was accepted and returned a vector, with the server
-none the worse. Leave the launch flags exactly as the panel wrote them — each is there to keep
-the server alive under indexing load.
-
-Full reference: [`docs/EMBEDDING_SETTINGS.md`](docs/EMBEDDING_SETTINGS.md).
+**If yours says 512, change it to 2048 and restart the engine row.** At 512, chunks come out shorter
+than `chunk_size`, and PDF and Word chunks are split in two. Files indexed with 512 keep their chunks
+until they change or you run `force_reindex` on their folder. Details:
+[embedding settings](docs/EMBEDDING_SETTINGS.md).
 
 ## 10. Before you index your first folder
 
-A folder is taken whole. Build output, vendored copies and generated files are indexed as eagerly
-as your sources, and they cost more than space: machine-generated text is a dense scatter of your
-own identifiers with no meaning behind it, which is exactly what a vector search scores highly.
-Junk of that kind does not sit quietly at the bottom of the results; it competes with the answer
-you wanted.
+A folder is indexed whole, with build output, vendored copies and generated files. They take space
+and crowd the results, so exclude them before you index.
 
-**The built-in exclusions are deliberately basic.** They cover what nearly every tree has —
+**The built-in exclusions** cover what nearly every tree has —
 `node_modules`, Python caches and virtualenvs, `build/`, `dist/`, `target/`, `out/`, editor
 droppings — plus a set of binary extensions refused by name, and the version control directories
 in a layer of their own that nothing overrules. They carry **nothing**
-for Xcode, Java, .NET, Go, mobile toolchains or your framework's cache directory, and that is a
-decision rather than an oversight: an engine that shipped a list for every stack would impose it
-on everyone who does not use them.
-
-**So the first folder you add from an unfamiliar stack is yours to fence off.** The scale is not
-marginal: an Xcode `DerivedData` directory can carry **tens of thousands** of indexable nodes, and
-a packaged application server inside a platform repository can account for **more than half** of
-everything indexed from it. Fencing either off is one line.
+for Xcode, Java, .NET, Go, mobile toolchains or your framework's cache directory: add those yourself.
 
 - [ ] **Look at the folder before you add it.** Whatever your build writes — `DerivedData/`,
       `.gradle/`, `bin/obj/`, `.next/`, `vendor/`, a packaged application server — name it.
@@ -788,7 +606,7 @@ than from a keyword match. With it off, the folder is searched exactly as any ot
 documents simply never become episodes.
 
 The flag is set on the watched root and covers everything under it — subdirectories do not need
-their own. The default is off on purpose: memory grows only where somebody allowed it to.
+their own. The default is off.
 
 One folder should stay unmarked — the one the engine writes its own memory files into. Marking it
 would make the engine remember its own memories, and the copies pile up.
@@ -888,7 +706,7 @@ folder, keeps it current and removes it with the document. When a document is no
 | `this machine has not been logged in yet` | the engine is fine, the licence step is not done | step 7 |
 | the login page refuses your key and email | one of the two does not match | [licence.md](docs/licence.md) — every refusal by name |
 | the download link says it expired | it lives minutes, by design | ask us for another |
-| a model row is red right after Start | the weights are not where the card looks | step 5 — the names on the left matter |
+| a model row is red right after Start | the weights are not where the card looks | step 5 — the file names |
 | a PDF or an Excel file is not found | no extractor is connected, or it has not read the file yet | step 11, and [health.md](docs/health.md#the-extractor-row) |
 | your build output turned up in search results | the built-in exclusions are basic and carry nothing for your stack | step 10 — ask what is covered, add what is yours |
 

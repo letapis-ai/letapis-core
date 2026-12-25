@@ -9,14 +9,35 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1225.3
+
+**Update your Qdrant to 1.21.** The engine now keeps the field indexes of your collection on disk instead of in memory. On a collection of a million points Qdrant went from 3.8 GB of memory to 2 GB.
+
+There is nothing to do for the indexes themselves. On the first start the engine moves them to disk and adds one new index, in the background: from seconds to a couple of minutes on a collection of a million points or more. Search answers all that time. A file you save meanwhile is indexed when the work is done. A field that could not be finished is named in the log and tried again at the next start.
+
+Update Qdrant first, then the engine: 1.21 is what keeps search fast with indexes on disk. [updating.md](updating.md) has the steps.
+
+### A file or a memory record is not left out of search after a refusal
+
+When the embedding model is restarting or overloaded, or the store refuses a write, the engine now comes back to the file or the record by itself. The pause between tries grows, and the wait survives a restart. Before, such a file could stay out of search until its folder was walked again or the engine restarted.
+
+### Unusual files no longer stop the engine
+
+A markdown note with hundreds of nested quotes or lists, or a YAML file nested as deeply, could end the engine's process, and it met the same file again after the restart. Such files are now indexed. If the header of a note is nested deeper than 30 levels, the note is indexed without its header.
+
+### Search answers while folders are being indexed
+
+A very large Python file, a damaged Python or C++ file, or a start with many watched folders could hold every search for seconds or longer. Search now answers while they are worked on.
+
+### A damaged list of folders does not empty the index
+
+The engine keeps the list of watched folders in `watches.json`. If that file was cut short or lost, the engine took every indexed file for abandoned, and the hourly cleanup removed them all. Now the engine deletes nothing and does not write over the file. Calls that need the list answer `registry_unreadable` and say what to do, and `folders` in `/api/v1/health` says it too. Once you mend the file, the engine takes the folders up again without a restart.
+
+A rule or a tag sent as one string, `"file_patterns": "*.md"`, is taken as a list of one.
+
 ## 26.1225.1
 
-**If you keep an extractor connected, take this version.** A document it has read is now found within seconds, and `extensions` searches inside it. No setting changes and nothing is reindexed. Without an extractor one thing changes: a renamed or moved folder is picked up within about ten minutes even when files around it keep changing.
-
-Two things to do by hand, both only for documents with pictures:
-
-- a document you had forgotten before this version may still be found by the captions of its pictures. Call `forget_document` on it once more;
-- a research scope that holds such documents may have lost the beginning of their text to a caption. Run `deep_index` with the same `scope_id` once more; `verify_findings` will name saved findings that pointed at the wrong text as `stale`.
+**You can connect the document extractor with this version.** It is a separate program that reads PDF, Word, Excel and PowerPoint files for the engine; [ONBOARDING.md](../ONBOARDING.md#11-pdf-word-excel-and-powerpoint--optional), step 11, sets it up. Updating changes no setting and reindexes nothing. Without an extractor one thing changes: a renamed or moved folder is picked up within about ten minutes even when files around it keep changing.
 
 ### One MCP proxy for all sessions, if you want it
 
@@ -26,23 +47,23 @@ The proxy also installs now on a machine that has no suitable Python of its own:
 
 ### A document is found as soon as it is read
 
-The engine used to learn of the extracted text from a pass over the whole folder, and every deletion or rename in that folder put the pass off again. In a folder where something is always changing, a new PDF could wait half an hour. The engine now takes the text the moment it is laid; what remains is the time the embedding model needs, seconds for a short document and longer for a book. When hundreds of documents are read at once, a file you save does not wait behind them.
+The engine takes the text the moment the extractor lays it; what remains is the time the embedding model needs, seconds for a short document and longer for a book. When hundreds of documents are read at once, a file you save does not wait behind them.
 
-Renamed and moved folders are still picked up by the pass. Events no longer put it off for more than ten minutes; a folder that is being indexed at that moment is waited out first.
+Renamed and moved folders are picked up by a pass over the folder. Events do not put it off for more than ten minutes; a folder that is being indexed at that moment is waited out first.
 
 ### `extensions` searches inside PDF, Word, Excel and PowerPoint
 
-`extensions=["pdf"]` finds the words of a PDF the extractor has read, and `["md"]` no longer returns them. The same goes for the other formats. What the earlier version wrote is corrected in the background on the first start, without reading the files again. `letapis migrate-schema --dry-run` says how many texts are left to correct.
+`extensions=["pdf"]` finds the words of a PDF the extractor has read. The same goes for the other formats.
 
 ### Forgetting a document hides the captions of its pictures too
 
-`forget_document`, `restore_document` and `forget_folder` now cover the whole document: its text, the captions, and what an earlier reading left. A document forgotten while `deep_index` was writing it no longer stays in the results.
+`forget_document`, `restore_document` and `forget_folder` cover the whole document: its text and the captions of its pictures.
 
 Search takes from `.letapis/<file name>/` only what the extractor laid there: `index.md` and `fig_<number>.md`. A note of your own put into that folder stays on the disk and is not found.
 
 ## 26.1224.1
 
-**Connect the document extractor only to this version or a newer one.** The extractor is a separate program that reads PDF, Word, Excel and PowerPoint files for the engine; you connect it with `reading.url` in `config.yaml`. An earlier engine with that setting on can delete the repositories you cloned through it, `~/.letapis/workspace`: it took the folder for text the extractor had left behind. This version removes only a folder whose own record names the document it was read from, and never its data folder. If you go back to an earlier version, clear `reading.url` first.
+**Connect the document extractor only to this version or a newer one: an earlier engine with `reading.url` set can delete the repositories you cloned through it, `~/.letapis/workspace`, so clear that setting before going back to an earlier version.**
 
 Without an extractor there is no setting to change. PDFs already in the index are cut again once, on the next pass over their folder. `ena_get_context` no longer takes `max_depth`; a call that still sends it is answered as if it did not.
 
@@ -53,8 +74,6 @@ With `reading.url` set, the engine asks the extractor which formats it reads and
 The text is laid beside the document, in `.letapis/<file name>/index.md`, and search returns it under the document's own path. The engine needs write access to the folder, and the text goes when the document does. In a git repository, list `.letapis/` in `.git/info/exclude` rather than in `.gitignore`: `deep_index` on a folder follows that folder's `.gitignore` and would skip the texts.
 
 A file that could not be read waits, and the wait survives a restart. When the extractor comes back, or a reader for the format appears, the engine sends the file itself; you do not reindex. While a changed file waits, its former text keeps answering.
-
-One limit: the `extensions` filter of `search` sees the text as `.md`. With `extensions=["pdf"]` a document read by the extractor is found by its file name only. Leave the filter out, or narrow by `folder`.
 
 ### `/api/v1/health` and `get_embedding_errors` say what is waiting
 

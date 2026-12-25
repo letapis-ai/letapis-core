@@ -22,8 +22,8 @@ server:
   host: "127.0.0.1"
   port: 3131                    # the panel's engine card checks this port
   name: "letapis"               # [default]
-  api_keys: []                  # [default] empty = no key required; see ONBOARDING §8 first
-  cors_origins: ["*"]           # [default] any origin may call in; same section explains it
+  api_keys: []                  # [default] empty = no key required; to require one: [{key: pick-your-own}], see ONBOARDING §8
+  cors_origins: ["*"]           # [default] web pages allowed to read the answers, by address; "*" = any
   # loop_stall_seconds: 3.0     # [default] seconds the engine's event loop may stand still before the engine writes the stack it
   #                             # stands in (log line `loop.stalled`); never less than 0.5; 0 = off
   # log_rotation_backup_count: 7  # [default] days of the engine's own journal, `<data_dir>/logs/engine.log`, kept on disk; the file

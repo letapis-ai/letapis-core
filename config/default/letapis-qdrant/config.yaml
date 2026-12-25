@@ -2,8 +2,7 @@
 #
 # On a fresh install you never see this file being made: the panel writes it beside the binary
 # at the moment it creates the Qdrant card, because it is the only one that knows the numbers.
-# It is here for the case where nobody wrote it for you — coming back to the native path from a
-# container, where the panel has no card of its own to create.
+# It is here for the case where nobody wrote it for you.
 #
 # THE PATHS MUST BE ABSOLUTE. Qdrant does not expand `~`: written that way, it makes a folder
 # literally called `~` in whatever directory it started from. Put your own home in.

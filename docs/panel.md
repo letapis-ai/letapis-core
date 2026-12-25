@@ -1,7 +1,7 @@
 # Reading the panel
 
-One row per service, a lamp on the left, buttons on the right, and — when there is something
-worth saying — a line or two of small text under the name. This page is what all of it means.
+Each service has a row: a lamp on the left, buttons on the right, and sometimes small text under the
+name.
 
 ## The lamp
 
@@ -13,18 +13,14 @@ worth saying — a line or two of small text under the name. This page is what a
 
 Grey before the first check has run is normal — it lasts a second or two after the panel opens.
 
-Grey that *stays* means something more specific: the service answered, but **the process
-answering is not the one this row manages**. The panel refuses to paint that green, because a
-green lamp on somebody else's process is the most expensive lie a supervisor can tell — you
-would restart, update or debug the wrong thing. When this happens, the note under the row names
-the occupant.
+A lamp that **stays** grey means the service answered, but **the process answering is not the one
+this row manages**. The note under the row names it.
 
 Hovering the lamp shows the reason in a tooltip.
 
 ## The lines under a service name
 
-Most rows show only their name. The extra lines appear when the panel has something to warn you
-about, or when the row is an engine.
+Extra lines appear when there is something to warn you about, or on the engine row.
 
 ### Ownership
 
@@ -35,15 +31,12 @@ about, or when the row is an engine.
 | *N listeners (…) — ambiguous* | more than one process is listening | the panel will not guess which is the service; the pids are listed so you can sort it out by hand |
 | *identity by name (add owner_exe_roots)* | this card recognises its process only by name, which a stray copy also matches | add `owner_exe_roots` to the card — see [services.md](services.md) |
 
-In the middle three cases the row's Stop and Restart buttons are gone. That is deliberate:
-those buttons act on *this card's* process, and the panel has just told you the process on the
-port is not it.
+In the first three cases the row has no Stop and Restart buttons: the process on the port is not
+this card's.
 
-**Not every row is checked this way, and it is worth knowing which.** The check needs the card to
-say where its program is installed, which the engine's and Qdrant's cards do. The embedder and
-the reranker run `llama-server` out of your `PATH`, so their rows go green for whoever holds
-12436 or 8086 — and a card that runs a container is outside the check by construction, because
-the port is held by the runtime rather than by the program inside it
+**The owner is checked only on some rows.** The engine's and Qdrant's cards say where their program is
+installed, so those rows are checked. The embedder's and reranker's rows are not: they go green for
+whatever holds 12436 or 8086. A card that runs a container is not checked either
 ([services.md](services.md)).
 
 On a row that is not checked, a green lamp means *something answers at that address*. If a
@@ -90,7 +83,7 @@ message names the occupant.
 
 **On a row that is not checked, Stop means "kill what is listening on that port".** It has no way
 to tell your service from a stranger that took the port, so it stops whichever it finds. Which
-rows those are, and why: the note under [When everything is red](#when-everything-is-red).
+rows those are: [Ownership](#ownership).
 
 ## Row notes during an action
 
@@ -119,12 +112,9 @@ Work from the bottom of the stack up — each service depends on the ones starte
    binary, if the archive was never unpacked into `~/.local/letapis-qdrant/bin/`, or the
    configuration beside it.
 
-   A Qdrant row that is *neither* red nor green — the note says the port is held by another
-   process — means exactly that: something else took 6333 before Qdrant could. The panel checks
-   this row against the directory the card installs into, so it will not call a stranger yours.
-   `/tmp/letapis-qdrant.log` ends with `Address already in use`.
-2. **Embedder / Reranker** red → open the row's log. The scripts fail loudly and name the cause
+      A grey Qdrant row with the note that the port is held by another process means something else
+   took 6333. `/tmp/letapis-qdrant.log` ends with `Address already in use`.
+2. **Embedder / Reranker** red → open the row's log. The script names the cause
    ([models.md](models.md)).
-3. **letapis-core** red → open `/tmp/letapis-core.log`. The engine is the only piece that can
-   also be *alive but not licensed*: that is a green lamp with work refused, and it belongs to
-   [licence.md](licence.md), not here.
+3. **letapis-core** red → open `/tmp/letapis-core.log`. A green engine row that refuses work is a
+   licence problem: [licence.md](licence.md).

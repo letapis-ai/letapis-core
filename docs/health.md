@@ -5,10 +5,8 @@ five seconds, and it is the first thing to read when something looks wrong. The 
 prefix: `/health` without `/api/v1` answers `404`. `/api/v1/ping` is the cheap liveness check that
 never touches the store.
 
-The answer is built from in-memory facts, not from work done on the call. The one thing measured
-live is the store probe behind `status`; every other field reads a value the process already holds,
-which is why a five-second wave stays cheap and why each cached figure carries its own age — a
-stale number and a fresh one must never look identical.
+Only the store probe behind `status` is measured on the call. Every other field is a value the process
+already holds, and cached figures carry their age.
 
 ## The top-level fields
 
@@ -21,6 +19,8 @@ stale number and a fresh one must never look identical.
 | `dependencies` | what the engine leans on and how each is doing — the rows below |
 | `gap` | the embedding gap of the corpus: how many files have no vector, and why — the block below |
 | `steps` | what the engine is working on right now, each step beside the time such a step usually takes — the block below |
+| `loop` | how often the engine's event loop has stalled since start — the block below |
+| `folders` | whether the list of watched folders, `watches.json`, could be read: `state` is `ok` or `unreadable`, and `note` then names the file, the cause and what to do. While it is `unreadable` the engine deletes nothing by that list and does not write over it |
 
 `status` being `degraded` does not empty the answer. `service`, `version`, `update`, `gap` and `steps` are
 process facts and stay present while the store is down, so a live engine is never reported as
@@ -50,26 +50,19 @@ The row reads from the calls that actually reached the model, and carries their 
 | `last_refusal` | the refusal itself, named: `kind`, `detail`, `ago_s`, and `status` — the HTTP code the refusal came with, `null` when no answer arrived |
 | `last_answer_ago_s` · `avg_call_s` | how long ago the model last answered, and how long its calls took on average |
 
-Read it as a ledger, not a lamp: the state words come from what the model answered, and the numbers
-beside them come from the same record. A disabled embedder still answers `off`, and one never wired
-into the process `unknown`.
+A disabled embedder answers `off`, and one not connected to the process `unknown`.
 
-`failure` is the word to decide by, and `state` is not: `down` arrives from an embedder that answers
-errors and from one that stopped answering in time alike. Read the two together — `down` with `null`
-means the refusals changed kind along the way, which is not a pattern to restart on.
+Decide by `failure`, not by `state` alone: `down` covers both an embedder that answers with errors and
+one that stopped answering. `down` with `null` means the refusals changed kind; do not restart on that.
 `last_refusal.status` carries the code the LAST answer came with, not the code of the kind `failure`
 names: `null` for a deadline or a dropped connection, and a number even when `failure` is `null`.
 
-The word appears at the count that makes `state` `down`, so a non-`null` word always comes with
-`down` and every other state carries `null`. What each combination asks of whoever launched the
-embedder: `ok` or `unknown` — nothing to do; `off` — check the configuration; `degraded` — wait,
+`failure` is non-`null` only when `state` is `down`. What to do: `ok` or `unknown` — nothing to do; `off` — check the configuration; `degraded` — wait,
 the row has not reached the threshold; `down` with `null` — wait and read `refused`, no single kind
 ran long enough; `down errors` — restarting is worth trying; `down retry_later` — wait, a restart
 only delays readiness; `down no_answer` — restart only if your own check of the process says it is
 not answering (the port refuses connections, or its `/health` does not answer), and otherwise wait:
-a slow server under indexation looks exactly like a hung one. The engine knows neither who launched
-the embedder nor where it runs, so it cannot say which of the two a silence is, and does not decide
-for its owner.
+a slow server under indexation looks exactly like a hung one.
 
 ### The `extractor` row
 
@@ -115,7 +108,7 @@ silent about it: look at the extractor. `get_embedding_errors` names the files o
 
 How many files have no vector, and why each of them has none. It is a snapshot for the same reason
 `update` is: computing the breakdown costs `1 + N` store counts, where `N` is the size of the gap,
-and a background loop fills it every fifteen minutes. The cost follows the gap, not the corpus.
+and a background loop fills it every fifteen minutes.
 
 | Field | What it is |
 |---|---|
@@ -123,7 +116,7 @@ and a background loop fills it every fifteen minutes. The cost follows the gap, 
 | `measured_at` · `age_seconds` | when the numbers were taken, and how old they are. The age is computed by the answering side, so a clock skew between machines cannot fake it |
 | `total` | how many files have no vector |
 | `reasons` | the count per reason, the classes below. Every class is present even at zero: an absent row reads as "no such class", while a zero is a measurement |
-| `complete` · `note` | `false` plus a note like `classified 120 of 340` when the breakdown covers part of the gap rather than the whole of it; a slice presented as the whole is a defect, and this is where it is named |
+| `complete` · `note` | `false` plus a note like `classified 120 of 340` when the breakdown covers only part of the gap |
 
 ### The reason classes
 
@@ -140,14 +133,12 @@ for the extractor, a recorded error outranks an inferred state, and what the sto
 | `chunks_lost` | the record claims chunks, but the store holds none: the document was lost after the claim |
 | `no_chunks` | nothing produced chunks and nothing failed |
 
-The numbers move while you watch: the block refreshes every fifteen minutes, and once more as soon
-as the `embeddings` row above changes state — the model going down or coming back is exactly when
-the old numbers stop being true.
+The block refreshes every fifteen minutes, and also when the `embeddings` row changes state.
 
 ## The `steps` block
 
 What the engine is doing at this moment, and whether it is taking longer than it usually does. It
-is held in memory, costs nothing to read, and never sets a limit: it shows, it does not stop anything.
+is held in memory and sets no limit: it stops nothing.
 
 | Field | What it is |
 |---|---|

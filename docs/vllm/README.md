@@ -8,13 +8,10 @@ It answers on **the same port as the default embedder, `12436`**, and speaks the
 OpenAI-shaped `/v1/embeddings`. The address is a constant here and the runtime is a choice;
 that is why the port is shared.
 
-**Use 0.4.1 or newer.** Earlier versions cap every input at 512 tokens and drop the rest without
-saying so, which silently truncates any chunk longer than about a thousand characters. From
-0.4.1 the limit comes from the model's own configuration.
+**Use 0.4.1 or newer.** Earlier versions cut every input at 512 tokens without saying so.
 
-**One engine setting must change, or embeddings stop working entirely.** Two more are worth
-changing for throughput. Everything else — the port, the health route, the panel card's stop
-strategy — stays as it is.
+**One engine setting must change, or no embeddings are made.** One more is worth changing. The port, the
+health route and the card's stop strategy stay.
 
 | | Shipped llama.cpp profile | This page (vllm-mlx) |
 |---|---|---|
@@ -25,25 +22,15 @@ strategy — stays as it is.
 | Dimensions | 1024 | 1024 |
 | **`embeddings.model`** | `harrier-0.6b` (the alias) | **the absolute model path** |
 
-The left column is the profile this kit ships, not the schema's own defaults. Those are
-different for `embeddings.model`, which defaults to `nomic-embed-text` and is set to
-`harrier-0.6b` by the shipped configuration.
+Also set `embeddings.call_batch_tokens: 2048` (default 8192). vllm-mlx answers one call at a time, and
+smaller calls let a search query through sooner during indexing. Keep `sender_workers: 1`
+([embedding settings](../EMBEDDING_SETTINGS.md#one-call-carries-several-texts-call_batch_tokens)).
 
-**`embeddings.model` is the only hard requirement of the two runtimes.** The next two settings
-are throughput: vllm-mlx works at the shipped values, just slower.
-
-| | Shipped llama.cpp profile | Suggested for vllm-mlx |
-|---|---|---|
-| `embeddings.sender_workers` | 1 | 4 |
-| `embeddings.token_batch_size` | 512 | 2048 |
-
-Same model, same width, same address: vectors from one are comparable with vectors from the
-other. A different **model** would not be; that is a re-index, not a swap.
+With the same model and width, vectors from both runtimes are comparable, so no reindex is needed.
 
 ## The name in `embeddings.model` is not the alias
 
-`--served-model-name` registers a name for `/v1/models` and for nothing else. The embeddings
-path refuses it and says so plainly:
+`--served-model-name` registers a name for `/v1/models` only. The embeddings path refuses it:
 
 ```
 POST /v1/embeddings  {"model": "harrier-0.6b"}   -> 400
@@ -54,19 +41,13 @@ POST /v1/embeddings  {"model": "harrier-0.6b"}   -> 400
 POST /v1/embeddings  {"model": "/absolute/path/to/harrier-oss-v1-0.6b"}  -> 200, 1024 floats
 ```
 
-So `embeddings.model` in the engine's config carries **the path the server was started with** —
-the one it names back at you in that 400 — and not the alias. On llama.cpp the alias is the
-right value; here it is the one setting that must change.
+Set `embeddings.model` to **the path the server was started with**, the one the 400 message names.
 
-**Write it absolute.** The engine does not expand `~` in config values: the file is parsed as
-plain YAML and `embeddings.model` travels into the request body untouched, so `~/models/…`
-reaches the server as a directory literally named `~` and is refused exactly like the alias.
-(The panel's service card is a different consumer; `embedder.sh` does expand `~` there.)
+**Write it as an absolute path.** The engine does not expand `~` in config values, and the server refuses
+`~/models/…`. In the panel's service card `~` is allowed, because `embedder.sh` expands it.
 
-**A green health lamp does not mean embeddings work.** `/v1/models` lists both names and answers
-200 to both, and that route is the panel's health probe. The card goes green, the install check
-passes, and every embedding call fails, which surfaces much later as an index that produced
-nodes and not one vector.
+**A green lamp does not mean embeddings work.** The panel checks `/v1/models`, which answers 200 with the
+wrong model name too; then every embedding call fails and files get no vectors.
 
 **So check the runtime with a real embedding, never with `/v1/models`:**
 
@@ -80,14 +61,9 @@ curl -sS http://127.0.0.1:12436/v1/embeddings \
 `1024` means the embedder works. An HTTP 400 with the text above means the model name is the
 alias: fix `embeddings.model`, not the server.
 
-**Why the other two settings differ.** The shipped `embedder.sh` starts llama.cpp with
-`--parallel 1` and `--batch-size 512 --ubatch-size 512`, so the engine sends one request at a
-time and packs 512 tokens into it. vllm-mlx runs with `--continuous-batching` and takes
-concurrent requests, so four senders and a larger batch are useful rather than queued.
-
 ## What changes in your configuration
 
-Four values change on the panel's service card, and the rest of it is untouched:
+Change these values on the panel's service card:
 
 ```yaml
 config:
@@ -104,7 +80,7 @@ logs:
 
 `health`, `port` and `stop` are shared and stay as they are.
 
-The engine's `embeddings` section, with the three settings from the table in place:
+The engine's `embeddings` section:
 
 ```yaml
 embeddings:
@@ -112,11 +88,12 @@ embeddings:
   api_url: "http://127.0.0.1:12436"
   model: "/absolute/path/to/harrier-oss-v1-0.6b"   # no `~` here — see above
   dimensions: 1024
-  token_batch_size: 2048                  # llama.cpp: 512, matching its own clamp
+  token_batch_size: 2048
+  call_batch_tokens: 2048
   chars_per_token: 2
   chunk_size: 1024
   chunk_overlap: 128
-  sender_workers: 4                       # llama.cpp: 1, the server takes one at a time
+  sender_workers: 1
 ```
 
 `sender_workers` belongs **inside** `embeddings`, not beside it.
@@ -130,10 +107,8 @@ uv venv ~/.venv-vllm-mlx --python 3.12
 uv pip install --python ~/.venv-vllm-mlx 'vllm-mlx>=0.4.1'
 ```
 
-**The source repository is [`github.com/waybarrios/vllm-mlx`](https://github.com/waybarrios/vllm-mlx).**
-The package metadata names `github.com/vllm-mlx/vllm-mlx` in its `Homepage`, `Documentation` and
-`Repository` fields; that address does not exist. Go to `waybarrios/vllm-mlx`, which is public
-and carries the tags the releases are cut from.
+The source is [`github.com/waybarrios/vllm-mlx`](https://github.com/waybarrios/vllm-mlx). The address in
+the package metadata (`github.com/vllm-mlx/vllm-mlx`) does not exist.
 
 ## Running it
 
@@ -154,14 +129,10 @@ you do change is the card's `start:` line. It invokes
 passes `config.params` through as `LETAPIS_SVC_*` environment and never interprets them
 (see [services.md](../services.md)).
 
-**Add a branch to the shipped script rather than replacing the file.** The `llama-cpp` branch
-carries guards and a flag set of its own, and a copy taken today freezes them. Next to the
-existing `llama-cpp)` case:
+Add a branch to the script; do not replace the file.
 
-**First move one line.** The script sets `: "${LETAPIS_SVC_BIN:=llama-server}"` above the
-`case`, so any branch you add inherits `llama-server` and dies on its own executable check
-before it ever looks for `vllm-mlx`. A per-engine default belongs in its own branch: move that
-line into the `llama-cpp)` case, then add this one beside it.
+**First move one line.** The script sets `: "${LETAPIS_SVC_BIN:=llama-server}"` above the `case`, so a new
+branch would get `llama-server`. Move that line into the `llama-cpp)` case, then add this case beside it.
 
 ```bash
   vllm)

@@ -6,24 +6,22 @@ says so.
 
 ## What you need before you start
 
-Two things, and neither of them ends up on this machine:
+Two things, typed only into a web page:
 
 * your **licence key**,
 * the **email address the licence was issued to**.
 
-There is no public sign-up. If you have the engine but no key, the owner is who to ask.
+There is no public sign-up. If you have the engine but no key, ask us.
 
-You do not need a server address. A released engine carries the address of the login page; that
-is part of the build, not part of your configuration.
+You do not need a server address: a released engine has the login page's address built in.
 
-## How it works, in one paragraph
+## How it works
 
 You open our login page in a browser **once**, type the key and the email there, and the page
 prints a **licence string**, a line beginning `lt_`. You hand that string to the engine, and
 that is the end of your part. From then on the machine renews itself: it holds the string on
 disk, shows it to the licence service, and gets the next one back together with a fresh copy of
-the licence. **The key and the email never reach this machine.** Not the config file, not the
-disk. They belong in the browser.
+the licence. **The key and the email never reach this machine.**
 
 ## Activating from the panel
 
@@ -116,7 +114,7 @@ again.
 
 ## When it refuses
 
-The engine answers in sentences, not codes. Each one names a **different next step**:
+The engine refuses with a sentence:
 
 | What you read | What happened | What to do |
 |---|---|---|
@@ -144,11 +142,8 @@ Only the two rows about damaged or unsigned documents ask you to remove the lice
 Every other refusal leaves a working licence in place, and removing it would only force a new
 login.
 
-## What the panel's lamp does and does not say
+## The panel's lamp
 
-The lamp answers **"is the engine alive"** and nothing else. An engine that starts and then
-refuses work for licence reasons is not a service fault, and an engine that never got past the
-licence gate does not start at all, so the row simply stays dark.
-
-Either way the engine's own words are in its log, `/tmp/letapis-core.log`, one click away on the
-row.
+The lamp says only whether the engine is running. An engine that fails the licence check at start does
+not start, so the row is red; one that refuses work later stays green. In both cases the reason is in its
+log, `/tmp/letapis-core.log` (the **Logs** button).
