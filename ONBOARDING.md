@@ -542,9 +542,6 @@ plugin's own folder does not, it changes with every plugin version. If you have 
 git clone https://github.com/letapis-ai/letapis-core.git ~/letapis-core
 ```
 
-If your engine is not at `http://localhost:3131`, set `LETAPIS_SERVER_URL` for the bridge: in
-front of `uv` in the card below, or as an `Environment=` line in the unit.
-
 **2a. macOS: let the panel run it.** Save this as
 `~/.config/letapis-app/services/letapis-mcp.yaml`:
 
@@ -554,6 +551,7 @@ name: "letapis: MCP"
 health:
   kind: http
   url: http://127.0.0.1:31330/health
+# engine not at http://localhost:3131? start the next line with: LETAPIS_SERVER_URL=http://host:port nohup ...
 start: nohup uv run --project ~/letapis-core/letapis-mcp letapis-mcp --transport http --port 31330 >> /tmp/letapis-mcp.log 2>&1 &
 restart_policy: auto
 stop:
@@ -569,13 +567,16 @@ list in `~/.config/letapis-app/services.yaml`, press **↻**, then **Start** on 
 `restart_policy: auto` the panel starts it again if it stops while the panel is open.
 
 **2b. Linux: a systemd user unit.** Save this as
-`~/.config/systemd/user/letapis-mcp.service` (if `command -v uv` names another path, use it):
+`~/.config/systemd/user/letapis-mcp.service` (`uv` is the one from step 1 of this guide; if
+`command -v uv` names another path, use that):
 
 ```ini
 [Unit]
 Description=letapis MCP bridge
 
 [Service]
+# engine not at http://localhost:3131? uncomment and set its address:
+# Environment=LETAPIS_SERVER_URL=http://host:port
 ExecStart=%h/.local/bin/uv run --project %h/letapis-core/letapis-mcp letapis-mcp --transport http --port 31330
 Restart=always
 
@@ -590,10 +591,12 @@ loginctl enable-linger "$USER"      # keeps it running after a reboot, before yo
 ```
 
 **3. Check that it answers** before you touch any client. The first start takes longer while
-`uv` builds the environment.
+`uv` builds the environment. The first command asks the bridge only: it says `ok` even when
+there is no engine behind it. The second asks the engine, at the address you gave the bridge.
 
 ```bash
-curl http://127.0.0.1:31330/health      # {"status":"ok"}
+curl http://127.0.0.1:31330/health          # {"status":"ok"}
+curl http://localhost:3131/api/v1/health    # {"status":"ok","service":"letapis-core",...}
 ```
 
 **4. Point your client at the address.** Do one of these, so that the client has one `letapis`
