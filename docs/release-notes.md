@@ -18,6 +18,12 @@ Two things to do by hand, both only for documents with pictures:
 - a document you had forgotten before this version may still be found by the captions of its pictures. Call `forget_document` on it once more;
 - a research scope that holds such documents may have lost the beginning of their text to a caption. Run `deep_index` with the same `scope_id` once more; `verify_findings` will name saved findings that pointed at the wrong text as `stale`.
 
+### One MCP proxy for all sessions, if you want it
+
+The proxy can now run as a single service that your clients reach by address, instead of one process for every session. Nothing changes unless you switch: an existing setup keeps working as it is. The steps for macOS, Linux and each client are in [ONBOARDING.md](../ONBOARDING.md), step 9.
+
+The proxy also installs now on a machine that has no suitable Python of its own: `uv` could pick Python 3.15, for which some dependencies have nothing prebuilt.
+
 ### A document is found as soon as it is read
 
 The engine used to learn of the extracted text from a pass over the whole folder, and every deletion or rename in that folder put the pass off again. In a folder where something is always changing, a new PDF could wait half an hour. The engine now takes the text the moment it is laid; what remains is the time the embedding model needs, seconds for a short document and longer for a book. When hundreds of documents are read at once, a file you save does not wait behind them.

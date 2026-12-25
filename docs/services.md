@@ -41,7 +41,7 @@ health:
   kind: http                                   # http | command | letapis
   url: http://127.0.0.1:8086/health
 start: nohup bash ~/.config/letapis-app/services/reranker.sh &
-restart_policy: manual                         # manual | unmanaged
+restart_policy: manual                         # manual | auto | unmanaged
 stop:
   kind: port                                   # port | docker
   port: 8086

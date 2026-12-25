@@ -74,6 +74,11 @@ installed it: `git pull` in the clone, or a plugin update. It matters when a rel
 handshake rather than a tool: the engine's account of itself arrives that way, and an older proxy
 passes on everything except that.
 
+**Coming from an earlier version of the proxy: you have nothing to do.** Your client starts it
+the same way, and the same settings mean the same things. Running one proxy for all sessions is
+new and optional — see [ONBOARDING.md](../ONBOARDING.md), step 9. If you do run it that way,
+`git pull` in the clone and then restart the bridge: it keeps running the old code until you do.
+
 ## When an engine update fails
 
 **Whatever went wrong, you are reading the engine's own words.** The panel does not translate

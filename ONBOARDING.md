@@ -529,6 +529,136 @@ That is the whole installation. From here the machine looks after itself: the en
 own login, and updates arrive through the panel's **Update** button
 ([updating.md](docs/updating.md)).
 
+### One bridge for all sessions — optional
+
+What you just did starts a proxy of its own for every session your assistant opens, and that
+keeps working. If you run many sessions at once, you can run **one** proxy as a service and
+point every client at its address instead. The engine and the tools stay the same.
+
+**1. Put the proxy where an update will not move it.** A clone of this repository does; the
+plugin's own folder does not, it changes with every plugin version. If you have no clone yet:
+
+```bash
+git clone https://github.com/letapis-ai/letapis-core.git ~/letapis-core
+```
+
+If your engine is not at `http://localhost:3131`, set `LETAPIS_SERVER_URL` for the bridge: in
+front of `uv` in the card below, or as an `Environment=` line in the unit.
+
+**2a. macOS: let the panel run it.** Save this as
+`~/.config/letapis-app/services/letapis-mcp.yaml`:
+
+```yaml
+id: letapis-mcp
+name: "letapis: MCP"
+health:
+  kind: http
+  url: http://127.0.0.1:31330/health
+start: nohup uv run --project ~/letapis-core/letapis-mcp letapis-mcp --transport http --port 31330 >> /tmp/letapis-mcp.log 2>&1 &
+restart_policy: auto
+stop:
+  kind: port
+  port: 31330
+logs:
+  kind: file
+  path: /tmp/letapis-mcp.log
+```
+
+Add `- conf: ~/.config/letapis-app/services/letapis-mcp.yaml` at the end of the `services:`
+list in `~/.config/letapis-app/services.yaml`, press **↻**, then **Start** on the new row. With
+`restart_policy: auto` the panel starts it again if it stops while the panel is open.
+
+**2b. Linux: a systemd user unit.** Save this as
+`~/.config/systemd/user/letapis-mcp.service` (if `command -v uv` names another path, use it):
+
+```ini
+[Unit]
+Description=letapis MCP bridge
+
+[Service]
+ExecStart=%h/.local/bin/uv run --project %h/letapis-core/letapis-mcp letapis-mcp --transport http --port 31330
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now letapis-mcp
+loginctl enable-linger "$USER"      # keeps it running after a reboot, before you log in
+```
+
+**3. Check that it answers** before you touch any client. The first start takes longer while
+`uv` builds the environment.
+
+```bash
+curl http://127.0.0.1:31330/health      # {"status":"ok"}
+```
+
+**4. Point your client at the address.** Do one of these, so that the client has one `letapis`
+server and not two.
+
+- **Claude Code with the plugin.** Keep the plugin for its skill and hook, and switch off only
+  its server. Add to `~/.claude/settings.json`:
+
+  ```json
+  { "deniedMcpServers": [ { "serverName": "plugin:letapis:letapis" } ] }
+  ```
+
+  then:
+
+  ```bash
+  claude mcp add --scope user --transport http letapis http://127.0.0.1:31330/mcp
+  ```
+
+  Without the first part you get two servers: Claude Code matches a plugin's server against
+  yours by its command or address, not by its name. The tools are now called `mcp__letapis__…`
+  instead of `mcp__plugin_letapis_letapis__…`, so permissions you granted under the old names
+  have to be granted again.
+
+- **Claude Code, registered by hand.**
+
+  ```bash
+  claude mcp remove letapis
+  claude mcp add --scope user --transport http letapis http://127.0.0.1:31330/mcp
+  ```
+
+- **Codex.**
+
+  ```bash
+  codex mcp remove letapis
+  codex mcp add letapis --url http://127.0.0.1:31330/mcp
+  ```
+
+- **opencode** — replace the `letapis` entry with a remote server. The form depends on the
+  version, which `opencode --version` prints.
+
+  OpenCode 1 ([docs](https://opencode.ai/v1/docs/mcp-servers/)):
+
+  ```json
+  { "mcp": { "letapis": { "type": "remote", "url": "http://127.0.0.1:31330/mcp" } } }
+  ```
+
+  OpenCode 2 ([docs](https://opencode.ai/docs/mcp-servers/)):
+
+  ```json
+  { "mcp": { "servers": { "letapis": { "type": "remote", "url": "http://127.0.0.1:31330/mcp" } } } }
+  ```
+
+- **Cursor** — in `~/.cursor/mcp.json`
+  ([MCP in Cursor](https://cursor.com/docs/context/mcp)):
+
+  ```json
+  { "mcpServers": { "letapis": { "url": "http://127.0.0.1:31330/mcp" } } }
+  ```
+
+**Worked?** Start a new session: there is one `letapis` server, and it answers about your files.
+
+The bridge is now yours to update: `git pull` in `~/letapis-core`, then restart it — a plugin
+update does not touch it. To go back, remove the server you added (and the `deniedMcpServers`
+entry), then register letapis the way you had it.
+
 ---
 
 ## 9a. One setting worth checking before you index
@@ -666,7 +796,7 @@ would make the engine remember its own memories, and the copies pile up.
 
 letapis works without this step. On its own the engine reads text, Word, and PDFs that hold text. The
 **extractor** is a separate program that also reads Excel, PowerPoint and old Word files, and gets more
-of the text out of Word and PDF. It needs no model and takes about 160 MB. Scans need more than this
+of the text out of Word and PDF. It needs no model and takes about 200 MB. Scans need more than this
 step: see [its own page](https://github.com/letapis-ai/letapis-extract#scans-and-pictures).
 
 - [ ] **Check the engine's version first: 26.1224.1 or newer.** The engine row in the panel shows it.
