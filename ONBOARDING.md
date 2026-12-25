@@ -662,6 +662,90 @@ would make the engine remember its own memories, and the copies pile up.
 
 ---
 
+## 11. PDF, Word, Excel and PowerPoint — optional
+
+letapis works without this step. On its own the engine reads text, Word, and PDFs that hold text. The
+**extractor** is a separate program that also reads Excel, PowerPoint and old Word files, and gets more
+of the text out of Word and PDF. It needs no model and takes about 160 MB. Scans need more than this
+step: see [its own page](https://github.com/letapis-ai/letapis-extract#scans-and-pictures).
+
+- [ ] **Check the engine's version first: 26.1224.1 or newer.** The engine row in the panel shows it.
+      If yours is older, press **Update**. Do not skip this: an earlier engine with an extractor
+      connected can delete the repositories you cloned through letapis.
+
+- [ ] **Install it.** `uv` is there from step 1:
+
+```bash
+git clone https://github.com/letapis-ai/letapis-extract.git ~/letapis-extract
+cd ~/letapis-extract
+uv tool install -c constraints.txt .
+```
+
+**Worked?** Give it any document of yours; it prints the text:
+
+```bash
+~/.local/bin/letapis-extract read ~/Downloads/some-document.pdf
+```
+
+- [ ] **Give it a row in the panel.** This writes its service card:
+
+```bash
+cat > ~/.config/letapis-app/services/letapis-extract.yaml <<EOF
+id: letapis-extract
+name: Extractor
+health:
+  kind: command
+  command: $HOME/.local/bin/letapis-extract check
+start: 'unsetopt BG_NICE; mkdir -p $HOME/.letapis/extract/logs; nohup $HOME/.local/bin/letapis-extract run >> $HOME/.letapis/extract/logs/extract.log 2>&1 &'
+restart_policy: auto
+stop:
+  kind: port
+  port: 8100
+logs:
+  kind: file
+  path: $HOME/.letapis/extract/logs/extract.log
+EOF
+```
+
+- [ ] Open `~/.config/letapis-app/services.yaml` and add one line at the end of the `services:` list,
+      above `seeded:`:
+
+```yaml
+- conf: ~/.config/letapis-app/services/letapis-extract.yaml
+```
+
+- [ ] Press **↻** at the top of the panel window, then **Start** on the new **Extractor** row. The first
+      start takes ten seconds or a little more.
+
+- [ ] **Tell the engine where it is.** Add this at the end of `~/.config/letapis/config.yaml`, then
+      restart the engine row:
+
+```yaml
+reading:
+  url: http://127.0.0.1:8100
+  parsers:
+    ".pdf": extract
+    ".docx": extract
+```
+
+**Worked?** The engine names the extractor and its state:
+
+```bash
+curl -s 127.0.0.1:3131/api/v1/health | grep -o '"extractor":{"state":"[a-z]*"'
+```
+
+The answer ends in `"state":"ok"`. `off` means the engine did not see the new lines: check that
+`reading:` starts at the left edge, and restart the row. `down` means the extractor is not running.
+
+- [ ] **Find a document.** Put a PDF or an Excel file into a folder the engine already watches, wait a
+      minute, and ask your assistant about something written inside it. The answer names the file.
+
+The text of each document is kept beside it, in a hidden folder `.letapis/`. The engine makes that
+folder, keeps it current and removes it with the document. When a document is not found, start from
+[the extractor row](docs/health.md#the-extractor-row).
+
+---
+
 ## When a step does not work
 
 | What you see | What it means | Where to look |
@@ -672,6 +756,7 @@ would make the engine remember its own memories, and the copies pile up.
 | the login page refuses your key and email | one of the two does not match | [licence.md](docs/licence.md) — every refusal by name |
 | the download link says it expired | it lives minutes, by design | ask us for another |
 | a model row is red right after Start | the weights are not where the card looks | step 5 — the names on the left matter |
+| a PDF or an Excel file is not found | no extractor is connected, or it has not read the file yet | step 11, and [health.md](docs/health.md#the-extractor-row) |
 | your build output turned up in search results | the built-in exclusions are basic and carry nothing for your stack | step 10 — ask what is covered, add what is yours |
 
 Something wrong that is not in this table — **open an issue on this repository**. That is what it
