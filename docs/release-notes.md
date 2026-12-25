@@ -9,6 +9,31 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1225.1
+
+**If you keep an extractor connected, take this version.** A document it has read is now found within seconds, and `extensions` searches inside it. No setting changes and nothing is reindexed. Without an extractor one thing changes: a renamed or moved folder is picked up within about ten minutes even when files around it keep changing.
+
+Two things to do by hand, both only for documents with pictures:
+
+- a document you had forgotten before this version may still be found by the captions of its pictures. Call `forget_document` on it once more;
+- a research scope that holds such documents may have lost the beginning of their text to a caption. Run `deep_index` with the same `scope_id` once more; `verify_findings` will name saved findings that pointed at the wrong text as `stale`.
+
+### A document is found as soon as it is read
+
+The engine used to learn of the extracted text from a pass over the whole folder, and every deletion or rename in that folder put the pass off again. In a folder where something is always changing, a new PDF could wait half an hour. The engine now takes the text the moment it is laid; what remains is the time the embedding model needs, seconds for a short document and longer for a book. When hundreds of documents are read at once, a file you save does not wait behind them.
+
+Renamed and moved folders are still picked up by the pass. Events no longer put it off for more than ten minutes; a folder that is being indexed at that moment is waited out first.
+
+### `extensions` searches inside PDF, Word, Excel and PowerPoint
+
+`extensions=["pdf"]` finds the words of a PDF the extractor has read, and `["md"]` no longer returns them. The same goes for the other formats. What the earlier version wrote is corrected in the background on the first start, without reading the files again. `letapis migrate-schema --dry-run` says how many texts are left to correct.
+
+### Forgetting a document hides the captions of its pictures too
+
+`forget_document`, `restore_document` and `forget_folder` now cover the whole document: its text, the captions, and what an earlier reading left. A document forgotten while `deep_index` was writing it no longer stays in the results.
+
+Search takes from `.letapis/<file name>/` only what the extractor laid there: `index.md` and `fig_<number>.md`. A note of your own put into that folder stays on the disk and is not found.
+
 ## 26.1224.1
 
 **Connect the document extractor only to this version or a newer one.** The extractor is a separate program that reads PDF, Word, Excel and PowerPoint files for the engine; you connect it with `reading.url` in `config.yaml`. An earlier engine with that setting on can delete the repositories you cloned through it, `~/.letapis/workspace`: it took the folder for text the extractor had left behind. This version removes only a folder whose own record names the document it was read from, and never its data folder. If you go back to an earlier version, clear `reading.url` first.

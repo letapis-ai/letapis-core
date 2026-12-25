@@ -281,10 +281,11 @@ engine is connected to with `reading.url` in its config. `/api/v1/health` says w
   `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
   text, and its documents are counted in `out_of_reach`.
 - **`.letapis/` belongs to the engine.** Do not edit it: it is rewritten when the document changes and
-  removed when the document goes. To keep it out of git, use `.git/info/exclude`; `deep_index` on a
+  removed when the document goes. A note of your own put there is not found by search. To keep it out of git, use `.git/info/exclude`; `deep_index` on a
   folder follows that folder's `.gitignore` and would skip the texts.
-- **The `extensions` filter sees the text as `.md`.** With `extensions=["pdf"]` a document read by the
-  extractor is found by its file name only. Leave the filter out, or narrow by `folder`.
+- **`extensions` goes by the document.** `extensions=["pdf"]` finds the words inside a PDF the extractor has
+  read, and `["md"]` does not return them. Before 26.1225.1 it was the other way round: on an older engine
+  leave the filter out, or narrow by `folder`.
 
 **A document that is not read yet waits, and there is nothing to run.** The engine sends it when the
 extractor answers, when a reader for its format appears, and after a pause when a reading failed.
