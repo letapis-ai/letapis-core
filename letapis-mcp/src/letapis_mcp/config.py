@@ -9,6 +9,7 @@ Supports:
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,10 @@ class FetchConfig:
 
     enabled: bool = False
     cache_dir: Path = field(default_factory=lambda: Path.home() / ".letapis_cache")
-    clear_on_start: bool = True
+    clear_on_start: bool = False
+    """Erase the whole directory at start. Other proxies on the machine may keep their files there."""
+    max_age_seconds: float = 3600.0
+    """A downloaded file older than this is removed: it is a working copy, not an archive."""
 
 
 @dataclass
@@ -67,6 +71,19 @@ class LogConfig:
     """None means the platform's place, `journal.default_path()`."""
 
 
+RESERVED_ENGINE_NAMES = frozenset({"all"})
+"""Words the `engine` parameter keeps for itself."""
+
+_ENGINE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _positive(settings: dict[str, Any], key: str, default: float) -> float:
+    value = settings.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < float("inf"):
+        raise ValueError(f"`{key}` must be a positive number of seconds, got {value!r}")
+    return float(value)
+
+
 @dataclass
 class Config:
     """Main configuration for letapis MCP."""
@@ -74,6 +91,13 @@ class Config:
     server: ServerConfig = field(default_factory=ServerConfig)
     paths: PathsConfig = field(default_factory=PathsConfig)
     log: LogConfig = field(default_factory=LogConfig)
+    engines: dict[str, Config] = field(default_factory=dict)
+    """Engines listed by name, each with `server` and `paths` of its own; empty when the file has one engine."""
+    default_engine: str | None = None
+    all_timeout_seconds: float = 25.0
+    """How long `engine: all` waits for an engine before answering without it."""
+    patience_seconds: float = 2.0
+    """How long the start and a tool list wait for a silent engine; what comes later is announced."""
 
     @classmethod
     def load(cls, config_path: str | None = None) -> Config:
@@ -131,6 +155,15 @@ class Config:
         """Create Config from dictionary."""
         config = cls()
 
+        if "engines" in data:
+            config.engines = cls._listed_engines(data)
+            config.default_engine = data["default_engine"]
+            config.all_timeout_seconds = _positive(
+                data, "all_timeout_seconds", config.all_timeout_seconds
+            )
+
+        config.patience_seconds = _positive(data, "patience_seconds", config.patience_seconds)
+
         # Server config
         if "server" in data:
             server_data = data["server"]
@@ -167,6 +200,9 @@ class Config:
                 config.paths.fetch.clear_on_start = fetch_data.get(
                     "clear_on_start", config.paths.fetch.clear_on_start
                 )
+                config.paths.fetch.max_age_seconds = _positive(
+                    fetch_data, "max_age_seconds", config.paths.fetch.max_age_seconds
+                )
 
         if "log" in data:
             log_data = data["log"] or {}
@@ -177,8 +213,48 @@ class Config:
         return config
 
     @classmethod
+    def _listed_engines(cls, data: dict[str, Any]) -> dict[str, Config]:
+        """The `engines` section, or ValueError saying what keeps a call from finding its engine."""
+        listed = data["engines"]
+        if not isinstance(listed, dict) or not listed:
+            raise ValueError("`engines` must list at least one engine by name")
+        if beside := {"server", "paths"} & set(data):
+            raise ValueError(
+                f"{', '.join(sorted(beside))} beside `engines`: move it under the engine it belongs to"
+            )
+        for name in listed:
+            if not _ENGINE_NAME.fullmatch(str(name)) or name in RESERVED_ENGINE_NAMES:
+                raise ValueError(
+                    f"{name!r} cannot name an engine: use letters, digits, '_' and '-', and not "
+                    f"{', '.join(sorted(RESERVED_ENGINE_NAMES))}"
+                )
+        if (default := data.get("default_engine")) not in listed:
+            raise ValueError(
+                f"`default_engine` must name one of: {', '.join(map(str, listed))}; got {default!r}"
+            )
+        engines = {}
+        for name, settings in listed.items():
+            if not isinstance(settings, dict) or not (settings.get("server") or {}).get("url"):
+                raise ValueError(f"engine {name!r} has no `server.url`")
+            engines[str(name)] = cls._from_dict(
+                {k: v for k, v in settings.items() if k in ("server", "paths")}
+            )
+            if len(listed) > 1:
+                # The same path means different files on two engines.
+                engines[str(name)].paths.fetch.cache_dir /= str(name)
+        return engines
+
+    @classmethod
     def _apply_env_overrides(cls, config: Config) -> Config:
-        """Apply environment variable overrides."""
+        """Apply environment variable overrides.
+
+        The variables of one engine — address, key, timeout, cache — cannot say which listed
+        engine they mean, so with `engines` they are left out.
+        """
+        cls._apply_poll_period(config)
+        if config.engines:
+            return config
+
         if url := os.environ.get("LETAPIS_SERVER_URL"):
             config.server.url = url
 
@@ -188,6 +264,16 @@ class Config:
         if timeout := os.environ.get("LETAPIS_TIMEOUT"):
             config.server.timeout = int(timeout)
 
+        if cache_dir := os.environ.get("LETAPIS_CACHE_DIR"):
+            config.paths.fetch.cache_dir = Path(os.path.expanduser(cache_dir))
+
+        if os.environ.get("LETAPIS_FETCH_ENABLED", "").lower() in ("true", "1", "yes"):
+            config.paths.fetch.enabled = True
+
+        return config
+
+    @staticmethod
+    def _apply_poll_period(config: Config) -> None:
         if poll := os.environ.get("LETAPIS_ENGINE_POLL_SECONDS"):
             try:
                 period = float(poll)
@@ -198,14 +284,6 @@ class Config:
                     f"LETAPIS_ENGINE_POLL_SECONDS must be a positive finite number, got {poll!r}"
                 )
             config.server.engine_poll_seconds = period
-
-        if cache_dir := os.environ.get("LETAPIS_CACHE_DIR"):
-            config.paths.fetch.cache_dir = Path(os.path.expanduser(cache_dir))
-
-        if os.environ.get("LETAPIS_FETCH_ENABLED", "").lower() in ("true", "1", "yes"):
-            config.paths.fetch.enabled = True
-
-        return config
 
     @staticmethod
     def _expand_env(value: str | None) -> str | None:

@@ -79,8 +79,7 @@ class TestTheSearchAnswerSaysWhichOne:
     def _transform(handler: PathHandler, path: str) -> dict:
         import letapis_mcp.server as srv
 
-        srv._paths = handler
-        return srv._transform_search_results({"results": [{"path": path}]})
+        return srv._transform_search_results({"results": [{"path": path}]}, handler)
 
     def test_a_mapped_hit_is_named_as_mapping(self, tmp_path: Path):
         local = tmp_path / "local"

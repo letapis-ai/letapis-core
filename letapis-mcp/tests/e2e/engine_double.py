@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -80,6 +81,7 @@ class Request:
     method: str
     fresh: bool
     """True when the connection was opened after the latest `EngineDouble.go_stale()`."""
+    body: bytes = b""
 
 
 Script = Callable[[Request], Any]
@@ -175,15 +177,16 @@ class EngineDouble:
 
             def _serve(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
-                if length:
-                    self.rfile.read(length)
+                body = self.rfile.read(length) if length else b""
                 path = self.path.split("?", 1)[0]
                 double.seen.append(path)
                 if self.born < double._generation:
                     double._release.wait()
                     self.close_connection = True
                     return
-                action = double.script(Request(path, self.command, self.born == double._generation))
+                action = double.script(
+                    Request(path, self.command, self.born == double._generation, body)
+                )
                 if action == HANG:
                     double._release.wait()
                     self.close_connection = True
@@ -261,6 +264,27 @@ def write_config(
     return config
 
 
+def write_engines_config(
+    home: Path, urls: dict[str, str], default: str, timeout: float = PROXY_TIMEOUT,
+    all_timeout: float | None = None, patience: float | None = None,
+) -> Path:
+    """Settings that list several engines sharing one cache directory."""
+    engines = "".join(
+        f"  {name}:\n"
+        f"    server: {{url: '{url}', timeout: {timeout}}}\n"
+        f"    paths: {{fetch: {{cache_dir: '{home / 'cache'}'}}}}\n"
+        for name, url in urls.items()
+    )
+    config = home / "config.yaml"
+    waits = "" if all_timeout is None else f"all_timeout_seconds: {all_timeout}\n"
+    if patience is not None:
+        waits += f"patience_seconds: {patience}\n"
+    config.write_text(
+        f"{waits}default_engine: {default}\nengines:\n{engines}log:\n  file: {home / 'proxy.log'}\n"
+    )
+    return config
+
+
 @asynccontextmanager
 async def proxy(
     config: Path,
@@ -285,6 +309,62 @@ async def proxy(
                 session.initialize_answer = await session.initialize()
                 await session.list_tools()
                 yield session
+
+
+class NamedEngine(EngineDouble):
+    """A double whose answers carry its own name, and which keeps the search bodies it was sent."""
+
+    def __init__(self, name: str, depth: bool = False, instructions: str = "") -> None:
+        self.searches: list[dict] = []
+        self.found: Any = {"results": [{"path": f"/{name}/a.md"}, {"path": f"/{name}/b.md"}]}
+        properties = {"query": {"type": "string"}, "limit": {"type": "integer"},
+                      **({"depth": {"type": "integer"}} if depth else {})}
+        operation = {"type": "object", "properties": {"operation_id": {"type": "string"}}}
+
+        def script(request: Request) -> Any:
+            if request.path == TOOLS:
+                return Reply.json(200, {"instructions": instructions, "tools": [
+                    {"name": "search", "method": "POST", "endpoint": SEARCH,
+                     "inputSchema": {"type": "object", "properties": properties}},
+                    {"name": "index_folder", "method": "POST", "endpoint": INDEX,
+                     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}},
+                    {"name": "get_operation", "method": "GET",
+                     "endpoint": "/op/{operation_id}", "inputSchema": operation},
+                    {"name": "cancel_operation", "method": "POST",
+                     "endpoint": "/op/{operation_id}/cancel", "inputSchema": operation},
+                ]})
+            if request.path == SEARCH:
+                self.searches.append(json.loads(request.body))
+                return self.found if self.found in (HANG, DROP) else Reply.json(200, self.found)
+            if request.path == CONTENT:
+                return Reply(200, f"body of {name}".encode(), "application/octet-stream")
+            if request.path == INDEX:
+                return Reply.json(200, {"status": "running", "operation_id": "indexing-1",
+                                        "message": 'stop it with cancel_operation("indexing-1")'})
+            if request.path.endswith("/cancel"):
+                return Reply.json(200, {"status": "cancelling"})
+            if request.path.startswith("/op/"):
+                op = {"op_id": request.path.removeprefix("/op/"), "status": "running", "done": False}
+                return Reply.json(200, {"status": "success", "operation": op})
+            return healthy(request)
+
+        super().__init__(script)
+
+
+@pytest.fixture
+def engines():
+    local, other = NamedEngine("local", instructions="a" * 996), NamedEngine("global", depth=True)
+    local.start()
+    other.start()
+    yield local, other
+    local.stop()
+    other.stop()
+
+
+def over(home: Path, local: EngineDouble, other: EngineDouble, **settings: Any):
+    """The proxy over two engines. The environment names an address nobody listens on."""
+    config = write_engines_config(home, {"local": local.url, "global": other.url}, "local", **settings)
+    return proxy(config, env={"LETAPIS_SERVER_URL": unused_url()})
 
 
 async def call(session: ClientSession, name: str, arguments: dict[str, Any]) -> dict[str, Any]:

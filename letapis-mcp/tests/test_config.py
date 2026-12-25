@@ -208,3 +208,60 @@ class TestEnginePollPeriod:
         monkeypatch.setenv("LETAPIS_ENGINE_POLL_SECONDS", bad)
         with pytest.raises(ValueError, match="LETAPIS_ENGINE_POLL_SECONDS"):
             Config._apply_env_overrides(Config())
+
+
+class TestSeveralEngines:
+    """One settings file lists several engines, each with an address, a key and paths of its own."""
+
+    LISTED = {
+        "default_engine": "local",
+        "engines": {
+            "local": {"server": {"url": "http://here:1"}},
+            "global": {
+                "server": {"url": "http://there:2", "api_key": "k"},
+                "paths": {"mapping": [{"remote": "/w", "local": "/x"}]},
+            },
+        },
+    }
+
+    def test_a_listed_engine_loses_its_own_address_key_or_mapping(self) -> None:
+        config = Config._from_dict(self.LISTED)
+        assert config.default_engine == "local"
+        assert config.engines["local"].server.url == "http://here:1"
+        assert config.engines["local"].server.api_key is None
+        assert config.engines["local"].paths.mapping == []
+        assert config.engines["global"].server.url == "http://there:2"
+        assert config.engines["global"].server.api_key == "k"
+        assert config.engines["global"].paths.mapping == [PathMapping("/w", "/x")]
+
+    def test_an_address_in_the_environment_replaces_a_listed_engine(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("LETAPIS_SERVER_URL", "http://stray:9")
+        monkeypatch.setenv("LETAPIS_API_KEY", "stray")
+        config = Config._apply_env_overrides(Config._from_dict(self.LISTED))
+        assert [e.server.url for e in config.engines.values()] == ["http://here:1", "http://there:2"]
+        assert config.engines["local"].server.api_key is None
+
+    @pytest.mark.parametrize(
+        ("change", "named"),
+        [
+            ({"default_engine": None}, "default_engine"),
+            ({"default_engine": "nas"}, "nas"),
+            ({"default_engine": "all", "engines": {"all": {}, "local": {}}}, "all"),
+            ({"default_engine": "a:b", "engines": {"a:b": {}, "local": {}}}, "a:b"),
+            ({"server": {"url": "http://third:3"}}, "server"),
+            ({"engines": {"local": {"server": {"url": "http://here:1"}}, "nas": {}}}, "nas"),
+        ],
+        ids=["no-default", "default-not-listed", "reserved-name", "colon-in-name", "both-forms", "no-address"],
+    )
+    def test_a_list_that_names_no_clear_engine_starts_the_proxy(self, change, named) -> None:
+        with pytest.raises(ValueError, match=named):
+            Config._from_dict({**self.LISTED, **change})
+
+    def test_two_engines_share_one_cache_directory(self) -> None:
+        shared = {"server": {"url": "http://x:1"}, "paths": {"fetch": {"cache_dir": "/c"}}}
+        both = Config._from_dict({"default_engine": "a", "engines": {"a": shared, "b": shared}})
+        assert [e.paths.fetch.cache_dir for e in both.engines.values()] == [Path("/c/a"), Path("/c/b")]
+        alone = Config._from_dict({"default_engine": "a", "engines": {"a": shared}})
+        assert alone.engines["a"].paths.fetch.cache_dir == Path("/c")

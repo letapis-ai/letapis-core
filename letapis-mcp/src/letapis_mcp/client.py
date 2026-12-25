@@ -10,6 +10,9 @@ import asyncio
 import re
 import sys
 import time
+from collections import Counter
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,6 +44,10 @@ _RETRY_SAFE_TOOLS = frozenset(
         "workspace_browse",
     }
 )
+
+
+#: A healthy engine lists its tools in a fraction of a second: the repeated load waits no longer.
+LIST_RETRY_SECONDS = 5.0
 
 
 @dataclass(frozen=True)
@@ -136,16 +143,20 @@ class letapisClient:
     ) -> None:
         self.config = config
         self._client: httpx.AsyncClient | None = None
+        self._calls: Counter[httpx.AsyncClient] = Counter()
+        """Calls in flight per pool; a pool here that is not `_client` waits for them to end."""
         self._tool_list: ToolList | None = None
+        self.instructions: str | None = None
+        """The engine's account of itself, from its latest `GET /api/v1/tools`."""
+        self.last_tool_list: ToolList | None = None
+        """The latest list loaded, which forgetting does not take away: names to show in an outage."""
         self._loading: asyncio.Future[ToolList] | None = None
         """The load in flight, which every caller arriving meanwhile waits for."""
         self.retry_safe_not_declared: tuple[str, ...] = ()
         """Names in `_RETRY_SAFE_TOOLS` the engine did not declare, filled by
         `_load_tool_list`. Empty is also the answer before any list has been loaded — an
         unloaded list must not be read as «everything is dead»."""
-        # Test seam: inject an httpx.MockTransport to simulate stale/dead sockets.
-        # None in production → the default transport. Preserved across _reset_pool
-        # so a recreated pool keeps the same (mock) transport in tests.
+        # The probes' seam, kept across pool replacements; None is the default transport.
         self._transport = transport
 
     async def __aenter__(self) -> letapisClient:
@@ -159,6 +170,9 @@ class letapisClient:
 
     async def start(self) -> None:
         """Start the HTTP client."""
+        self._client = self._open_pool()
+
+    def _open_pool(self) -> httpx.AsyncClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -166,7 +180,7 @@ class letapisClient:
         if self.config.server.api_key:
             headers["X-API-Key"] = self.config.server.api_key
 
-        self._client = httpx.AsyncClient(
+        return httpx.AsyncClient(
             base_url=self.config.server.url,
             headers=headers,
             timeout=self.config.server.timeout,
@@ -174,22 +188,70 @@ class letapisClient:
         )
 
     async def stop(self) -> None:
-        """Stop the HTTP client."""
-        if self._client:
-            await self._client.aclose()
-            self._client = None
+        """Close every pool, without waiting for the calls still on them."""
+        pools = [*self._calls]
+        if self._client is not None and self._client not in self._calls:
+            pools.append(self._client)
+        self._client = None
+        for pool in pools:
+            await pool.aclose()
 
-    async def _reset_pool(self) -> None:
-        """Drop the current connection pool and open a fresh one.
+    @asynccontextmanager
+    async def _pool(self) -> AsyncIterator[httpx.AsyncClient]:
+        """The current pool for one request; a replaced pool is closed by its last request."""
+        pool = self.client
+        self._calls[pool] += 1
+        try:
+            yield pool
+        finally:
+            self._calls[pool] -= 1
+            if not self._calls[pool]:
+                del self._calls[pool]
+                if pool is not self._client:
+                    await pool.aclose()
+
+    async def _request(
+        self, method: str, url: str, *, retry: bool, retry_within: float | None = None, **kwargs: Any
+    ) -> httpx.Response:
+        """Every request to the engine: a broken connection replaces the pool, a read is asked twice.
+
+        The second failure propagates, as the first does for a request that is not a read.
+        """
+        for attempt in range(2 if retry else 1):
+            if attempt and retry_within:
+                term = self.config.server.timeout
+                kwargs["timeout"] = retry_within if term is None else min(retry_within, term)
+            async with self._pool() as pool:
+                try:
+                    # `client.delete()` takes no body, and the arguments would be dropped in silence.
+                    if method == "DELETE":
+                        return await pool.request(method, url, **kwargs)
+                    return await getattr(pool, method.lower())(url, **kwargs)
+                except httpx.TransportError:
+                    # A dead socket can hide a restarted core answering a different set; a pool
+                    # already replaced says nothing of the list loaded since.
+                    if self._replace_pool(pool):
+                        self.forget_tool_list()
+                    if attempt or not retry:
+                        raise
+        raise AssertionError("unreachable")
+
+    def _replace_pool(self, failed: httpx.AsyncClient) -> bool:
+        """Open a fresh pool in place of `failed`, unless that has been done already.
 
         A keep-alive connection to a core that restarted / died without a clean
         FIN stays 'available' in httpcore's pool, and every reuse hangs until the
-        read timeout (the stale-pool incident). ``aclose()`` closes the whole
-        pool; a new client opens fresh connections. Side-effect-free — safe to
-        call for any failed call; only the *retry* is gated on idempotency.
+        read timeout (the stale-pool incident); a new client opens fresh
+        connections. `failed` is not closed here: the calls of other heads are
+        still on it. Side-effect-free — only the *retry* is gated on idempotency.
         """
-        await self.stop()
-        await self.start()
+        replaced = self._client is failed
+        if replaced:
+            self._client = self._open_pool()
+            # A list load still on the old pool would hold every head: the next need starts its own.
+            if self._loading is not asyncio.current_task():
+                self._loading = None
+        return replaced
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -209,9 +271,14 @@ class letapisClient:
             Dict with 'tools' key containing list of tool definitions.
             Each tool has: name, description, inputSchema, method, endpoint.
         """
-        response = await self.client.get("/api/v1/tools")
+        response = await self._request(
+            "GET", "/api/v1/tools", retry=True, retry_within=LIST_RETRY_SECONDS
+        )
         response.raise_for_status()
-        return response.json()
+        answer = response.json()
+        if isinstance(answer, dict):
+            self.instructions = answer.get("instructions")
+        return answer
 
     async def tool_list(self) -> ToolList:
         """The engine's tool list this proxy works from, loaded on first need.
@@ -258,11 +325,16 @@ class letapisClient:
         return await asyncio.shield(self._loading)
 
     async def _load_and_keep(self) -> ToolList:
+        me = asyncio.current_task()
         try:
-            self._tool_list = await self._load_tool_list()
-            return self._tool_list
+            tool_list = await self._load_tool_list()
+            # A load left behind answers its own callers and does not write over a newer list.
+            if self._loading is me:
+                self._tool_list = self.last_tool_list = tool_list
+            return tool_list
         finally:
-            self._loading = None
+            if self._loading is me:
+                self._loading = None
 
     async def _load_tool_list(self) -> ToolList:
         """One `GET /api/v1/tools`, and our own retry-safe names checked against it.
@@ -289,20 +361,18 @@ class letapisClient:
         sys.stderr.flush()
         return tool_list
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Call the engine's tool `name`, routed by the same tool list the agent is shown.
+    async def routed(self, fits: Callable[[ToolList], bool]) -> ToolList | dict[str, Any]:
+        """The tool list a call is routed by, or the failure to load it as the agent hears it.
 
-        A name missing from the cached list asks the engine for a fresh one once: an earlier
-        answer may have been incomplete. Reloading a list whose term has merely expired is
-        not this call's business: `server.after_answer` does it once the answer is produced,
-        so a failing reload can never replace an answer the engine already gave.
+        A kept list the call does not fit is reloaded once: it may be older than the engine.
         """
         try:
             before = self._tool_list
             tool_list = await self.tool_list()
             # A list this call waited for is already fresh; only one it found kept is reloaded.
-            if name not in tool_list.routes and tool_list is before:
+            if not fits(tool_list) and tool_list is before:
                 tool_list = await self.reload_tool_list(tool_list)
+            return tool_list
         except Exception as e:
             # Answered as a failure of the tool list: nothing was started, and the name
             # was never looked up.
@@ -312,6 +382,18 @@ class letapisClient:
             return engine_failure(
                 outcome, url=self.config.server.url, asked_for="its tool list"
             )
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Call the engine's tool `name`, routed by the same tool list the agent is shown.
+
+        A name missing from the cached list asks the engine for a fresh one once: an earlier
+        answer may have been incomplete. Reloading a list whose term has merely expired is
+        not this call's business: `server.after_answer` does it once the answer is produced,
+        so a failing reload can never replace an answer the engine already gave.
+        """
+        tool_list = await self.routed(lambda held: name in held.routes)
+        if isinstance(tool_list, dict):
+            return tool_list
 
         if name not in tool_list.routes:
             if name in _RETRY_SAFE_TOOLS:
@@ -337,71 +419,32 @@ class letapisClient:
         # again on a retry (the params would already be gone).
         endpoint = self._substitute_url_params(endpoint, arguments)
 
-        # Retry only pure reads: a recreated pool must never re-fire a mutation
-        # or a long background op (index_folder, deep_index) — that would double
-        # the work server-side. GET is idempotent by method; the explicit
-        # set covers the POST readers (search — the incident tool).
+        # Only pure reads are asked twice: a repeated mutation or long operation would run twice.
         retry_safe = method == "GET" or name in _RETRY_SAFE_TOOLS
-        attempts = 2 if retry_safe else 1
+        if method not in ("GET", "POST", "PATCH", "DELETE"):
+            return {"error": f"Unsupported method: {method}"}
+        sent = {"params": arguments or None} if method == "GET" else {"json": arguments}
 
-        for attempt in range(attempts):
-            try:
-                if method == "GET":
-                    response = await self.client.get(endpoint, params=arguments or None)
-                elif method == "POST":
-                    response = await self.client.post(endpoint, json=arguments)
-                elif method == "PATCH":
-                    response = await self.client.patch(endpoint, json=arguments)
-                elif method == "DELETE":
-                    # Through `request`, because `client.delete()` takes no body at
-                    # all: the old call dropped every argument that had not already
-                    # been substituted into the URL, and dropped it silently — the
-                    # answer came back successful with the narrowing gone. The branch
-                    # is dead today (the engine declares no DELETE tool), so this is
-                    # a trap being closed, not a symptom being treated: the first
-                    # tool declared on this method would have lost its arguments with
-                    # nowhere to learn it from.
-                    response = await self.client.request(
-                        "DELETE", endpoint, json=arguments
-                    )
-                else:
-                    return {"error": f"Unsupported method: {method}"}
-
-                response.raise_for_status()
-                return response.json()
-            except (httpx.HTTPStatusError, ValueError) as e:
-                # A live answer from core, not a stale socket — never recreate/retry.
-                outcome = outcome_of(e)
-                if outcome is None:
-                    return {"error": str(e)}
-                journal.record(self.config.server.url, f"call {name}", log_fields(outcome))
-                return engine_failure(
-                    outcome, url=self.config.server.url, asked_for=f"'{name}'"
-                )
-            except httpx.TransportError as e:
-                # Stale/dead pool: a half-open keep-alive connection to a restarted
-                # core hangs until timeout or is dropped mid-request, and ConnectError
-                # means nothing is listening. Recreate the pool so this (retry) and every
-                # future call get a fresh connection — the fix for the manual-/mcp-reconnect
-                # incident. Recreate is side-effect-free; only the retry is gated.
-                await self._reset_pool()
-                # Any dead socket can hide a restarted core answering a different set.
-                self.forget_tool_list()
-                if attempt + 1 < attempts:
-                    continue
-                if retry_safe:
-                    # A read retried on a fresh pool and still unanswered: nothing is
-                    # running server-side, so the engine is simply not answering.
-                    outcome = outcome_of(e)
-                    journal.record(self.config.server.url, f"call {name}", log_fields(outcome))
-                    return engine_failure(
-                        outcome, url=self.config.server.url, asked_for=f"'{name}'"
-                    )
-                # A non-idempotent tool: let the MCP layer shape it — long ops may
-                # still run server-side, and the pool is now healthy for the next call.
-                raise
-            except Exception as e:
+        try:
+            response = await self._request(method, endpoint, retry=retry_safe, **sent)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.HTTPStatusError, ValueError) as e:
+            # A live answer from core, not a stale socket.
+            outcome = outcome_of(e)
+            if outcome is None:
                 return {"error": str(e)}
+            journal.record(self.config.server.url, f"call {name}", log_fields(outcome))
+            return engine_failure(outcome, url=self.config.server.url, asked_for=f"'{name}'")
+        except httpx.TransportError as e:
+            if not retry_safe:
+                # The MCP layer shapes it: a long operation may still run on the engine.
+                raise
+            outcome = outcome_of(e)
+            journal.record(self.config.server.url, f"call {name}", log_fields(outcome))
+            return engine_failure(outcome, url=self.config.server.url, asked_for=f"'{name}'")
+        except Exception as e:
+            return {"error": str(e)}
 
     def _substitute_url_params(self, endpoint: str, arguments: dict[str, Any]) -> str:
         """Substitute {param} placeholders in endpoint with argument values.
@@ -448,9 +491,6 @@ class letapisClient:
         params: dict[str, Any] = {"path": path}
         if reveal:
             params["reveal"] = reveal
-        response = await self.client.get(
-            "/api/v1/files/content",
-            params=params,
-        )
+        response = await self._request("GET", "/api/v1/files/content", retry=True, params=params)
         response.raise_for_status()
         return response.content

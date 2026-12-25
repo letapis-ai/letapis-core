@@ -91,9 +91,7 @@ def _client_on(method: str) -> tuple[letapisClient, _RecordingTransport]:
     The tool list is set by hand rather than loaded: the live engine declares no such
     tool, and must not be made to.
     """
-    client = letapisClient.__new__(letapisClient)
-    # A real client always carries its config; the ttl check reads it even when the answer needs none.
-    client.config = Config()
+    client = letapisClient(Config())
     transport = _RecordingTransport()
     client._client = transport
     client._tool_list = _routing(method, "/api/v1/pretend")

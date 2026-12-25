@@ -2,8 +2,9 @@
 
 Not a test. Run `uv run python tests/enumerate_held_list_readers.py`: it prints each read of
 the held list (`_tool_list`, `tool_list()`, `kept_tool_list()`, `reload_tool_list()`) and of
-the state derived from it (`_shown`, `_last_failure`), with the function that reads it, so
-each can be judged: does the answer it feeds promise the engine as it is now?
+the state derived from it (the per-host `_hosts` views and their `shown` surface), with the
+function that reads it, so each can be judged: does the answer it feeds promise the engine as
+it is now?
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "letapis_mcp"
 
-HELD = {"_tool_list", "tool_list", "kept_tool_list", "reload_tool_list", "_shown", "_last_failure"}
+HELD = {"_tool_list", "tool_list", "kept_tool_list", "reload_tool_list", "_hosts", "shown"}
 
 
 def _functions(tree: ast.AST):

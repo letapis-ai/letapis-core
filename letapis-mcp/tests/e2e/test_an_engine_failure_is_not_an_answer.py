@@ -163,13 +163,13 @@ async def test_a_loaded_map_routes_the_call(tmp_path, engine):
 # --- a stale connection under the tool map ---------------------------------------------
 
 
-async def test_a_stale_connection_under_the_tool_map_is_an_engine_failure(tmp_path, engine):
+async def test_a_stale_connection_under_the_tool_map_fails_the_call(tmp_path, engine):
     double = engine(healthy)
     async with proxy(write_config(tmp_path, double.url)) as session:
         double.go_stale()
         # A name the list lacks makes the proxy ask for the list again, over the stale pool.
         payload = await call(session, "no_such_tool", {})
-    assert_engine_failure(payload, status={"unavailable", "timeout"})
+    assert payload == {"error": "Unknown tool: no_such_tool"}
 
 
 async def test_the_call_after_a_stale_tool_map_gets_the_map(tmp_path, engine):

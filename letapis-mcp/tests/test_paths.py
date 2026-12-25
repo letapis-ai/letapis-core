@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import ntpath
+import os
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -55,6 +57,13 @@ class TestPathMapping:
 
         assert result is None
 
+    def test_a_mapping_of_a_windows_engine_finds_nothing(self, tmp_path: Path) -> None:
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "a.md").write_text("mine")
+        config = Config()
+        config.paths.mapping = [PathMapping(remote="C:\\work", local=str(tmp_path))]
+        assert PathHandler(config).map_path("C:\\work\\src\\a.md") == str(tmp_path / "src" / "a.md")
+
     def test_map_file_not_exists(self, tmp_path: Path) -> None:
         """Mapped path where file doesn't exist should return None."""
         config = Config()
@@ -98,6 +107,22 @@ class TestPathCache:
 
         expected = tmp_path / "cache" / "workspace" / "src" / "file.py"
         assert cache_path == expected
+
+    def test_a_backslash_in_a_linux_file_name_splits_it(self, tmp_path: Path) -> None:
+        config = Config()
+        config.paths.fetch.cache_dir = tmp_path
+        assert PathHandler(config).get_cache_path("/w/a\\b.md") == tmp_path / "w" / "a\\b.md"
+
+    @pytest.mark.parametrize(("remote", "place"), [
+        ("/workspace/project/a.md", "workspace\\project\\a.md"),
+        ("C:\\work\\a.md", "C_\\work\\a.md"),
+        ("/w/..\\..\\..\\a.md", "a.md"),
+    ])
+    def test_a_path_leaves_the_cache_directory_on_windows(self, remote: str, place: str) -> None:
+        from letapis_mcp.paths import below
+
+        cache = PureWindowsPath("C:\\Users\\u\\.letapis_cache")
+        assert cache / below(remote, local=ntpath) == cache / place
 
     def test_save_to_cache(self, tmp_path: Path) -> None:
         """Save content to cache should create file."""
@@ -198,3 +223,149 @@ class TestPathResolution:
 
         assert handler.map_path("/unknown/path/file.py") is None
         assert handler.cached_path("/unknown/path/file.py") is None
+
+
+class TestADownloadLivesByItsAge:
+    """Several proxies share one cache directory; a start of one must not cost the others their files."""
+
+    def _handler(self, cache: Path) -> PathHandler:
+        config = Config()
+        config.paths.fetch.cache_dir = cache
+        return PathHandler(config)
+
+    def test_a_starting_proxy_erases_a_fresh_file_of_another(self, tmp_path: Path) -> None:
+        fresh = self._handler(tmp_path / "c").save_to_cache("/w/a.md", b"a")
+        self._handler(tmp_path / "c").init_cache()
+        assert fresh.read_bytes() == b"a"
+
+    def test_an_old_file_is_offered_or_stays_forever(self, tmp_path: Path) -> None:
+        handler = self._handler(tmp_path / "c")
+        old = handler.save_to_cache("/w/a.md", b"a")
+        _two_hours_pass(tmp_path / "c")
+        assert handler.cached_path("/w/a.md") is None
+        handler.save_to_cache("/w/b.md", b"b")
+        assert not old.exists()
+
+
+def _two_hours_pass(folder: Path) -> None:
+    """Everything in the folder becomes two hours older, the proxy's own records included."""
+    for path in folder.rglob("*"):
+        then = path.lstat().st_mtime - 7200
+        os.utime(path, (then, then), follow_symlinks=False)
+
+
+class TestTheSweepTakesOnlyItsOwnDownloads:
+    """A person may keep files in the cache directory, or work on a downloaded one."""
+
+    def _handler(self, cache: Path) -> PathHandler:
+        config = Config()
+        config.paths.fetch.cache_dir = cache
+        return PathHandler(config)
+
+    def test_a_persons_old_file_is_erased(self, tmp_path: Path) -> None:
+        cache = tmp_path / "c"
+        self._handler(cache).save_to_cache("/w/a.md", b"a")
+        (cache / "w" / "notes.md").write_text("mine")
+        _two_hours_pass(cache)
+        self._handler(cache).init_cache()
+        assert (cache / "w" / "notes.md").read_text() == "mine"
+
+    def test_a_download_edited_since_is_erased(self, tmp_path: Path) -> None:
+        cache = tmp_path / "c"
+        edited = self._handler(cache).save_to_cache("/w/a.md", b"a")
+        _two_hours_pass(cache)
+        edited.write_text("edited")
+        ninety_minutes_ago = edited.stat().st_mtime - 5400
+        os.utime(edited, (ninety_minutes_ago, ninety_minutes_ago))
+        self._handler(cache).init_cache()
+        assert edited.read_text() == "edited"
+
+    def test_a_persons_older_file_moved_over_a_download_is_erased(self, tmp_path: Path) -> None:
+        cache, mine = tmp_path / "c", tmp_path / "mine.md"
+        mine.write_text("mine")
+        a_day_ago = mine.stat().st_mtime - 86400
+        os.utime(mine, (a_day_ago, a_day_ago))
+        downloaded = self._handler(cache).save_to_cache("/w/a.md", b"a")
+        mine.replace(downloaded)
+        _two_hours_pass(cache)
+        self._handler(cache).init_cache()
+        assert downloaded.exists() and downloaded.read_text() == "mine"
+
+    def test_an_edited_download_is_offered_as_the_engines_copy(self, tmp_path: Path) -> None:
+        handler = self._handler(tmp_path / "c")
+        edited = handler.save_to_cache("/w/a.md", b"a")
+        a_minute_later = edited.stat().st_mtime + 60
+        edited.write_text("edited")
+        os.utime(edited, (a_minute_later, a_minute_later))
+        assert handler.cached_path("/w/a.md") is None
+
+    def test_a_persons_file_behind_a_link_is_erased(self, tmp_path: Path) -> None:
+        cache, project = tmp_path / "c", tmp_path / "project"
+        project.mkdir()
+        (project / "a.md").write_text("mine")
+        _two_hours_pass(tmp_path)
+        downloaded = self._handler(cache).save_to_cache("/w/a.md", b"a")
+        _two_hours_pass(cache)
+        downloaded.unlink()
+        downloaded.parent.rmdir()
+        downloaded.parent.symlink_to(project)
+        self._handler(cache).init_cache()
+        assert (project / "a.md").read_text() == "mine"
+
+    def test_a_download_moved_away_behind_a_link_is_erased(self, tmp_path: Path) -> None:
+        moved = self._moved_away(tmp_path / "c", tmp_path / "project")
+        self._handler(tmp_path / "c").init_cache()
+        assert moved.read_bytes() == b"a"
+
+    def test_a_download_moved_away_behind_a_link_is_overwritten(self, tmp_path: Path) -> None:
+        moved = self._moved_away(tmp_path / "c", tmp_path / "project")
+        self._handler(tmp_path / "c").save_to_cache("/w/a.md", b"new")
+        assert moved.read_bytes() == b"a"
+
+    def test_a_persons_edit_is_overwritten_by_the_next_download(self, tmp_path: Path) -> None:
+        handler = self._handler(tmp_path / "c")
+        edited = handler.save_to_cache("/w/a.md", b"a")
+        a_minute_later = edited.stat().st_mtime + 60
+        edited.write_text("edited")
+        os.utime(edited, (a_minute_later, a_minute_later))
+        fresh = handler.save_to_cache("/w/a.md", b"new")
+        assert edited.read_text() == "edited"
+        assert fresh.read_bytes() == b"new"
+        assert handler.cached_path("/w/a.md") == str(fresh)
+
+    def test_a_folder_moved_away_behind_a_link_fills_the_project_with_copies(self, tmp_path: Path) -> None:
+        cache, project = tmp_path / "c", tmp_path / "project"
+        self._moved_away(cache, project)
+        handler = self._handler(cache)
+        handler.save_to_cache("/w/a.md", b"new")
+        fresh = handler.save_to_cache("/w/a.md", b"newer")
+        assert [p.name for p in (project / "w").iterdir()] == ["a.md"]
+        assert fresh.read_bytes() == b"newer"
+        assert handler.cached_path("/w/a.md") == str(fresh)
+
+    def test_the_download_of_another_file_passes_for_this_one(self, tmp_path: Path) -> None:
+        handler = self._handler(tmp_path / "c")
+        handler.save_to_cache("/w/a.downloaded.md", b"another file of the engine")
+        assert handler.cached_path("/w/a.md") is None
+
+    def _moved_away(self, cache: Path, project: Path) -> Path:
+        """A download a person carried into their project, leaving a link: its dates still match."""
+        downloaded = self._handler(cache).save_to_cache("/w/a.md", b"a")
+        _two_hours_pass(cache)
+        project.mkdir()
+        downloaded.parent.rename(project / "w")
+        downloaded.parent.symlink_to(project / "w")
+        return project / "w" / "a.md"
+
+    def test_a_download_the_sweep_cannot_know_is_left_behind(self, tmp_path: Path) -> None:
+        cache = tmp_path / "c"
+        cache.mkdir()
+        (cache / ".letapis-mcp").write_text("a file where the marks need a folder")
+        with pytest.raises(OSError):
+            self._handler(cache).save_to_cache("/w/a.md", b"a")
+        assert not (cache / "w" / "a.md").exists()
+
+    def test_a_path_with_dots_leaves_the_cache_directory(self, tmp_path: Path) -> None:
+        cache = tmp_path / "c"
+        saved = self._handler(cache).save_to_cache("/w/../../a.md", b"a")
+        assert saved.resolve().is_relative_to(cache.resolve())

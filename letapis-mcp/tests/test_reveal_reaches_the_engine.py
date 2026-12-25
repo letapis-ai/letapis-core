@@ -25,6 +25,8 @@ import pytest
 
 import letapis_mcp.server as srv
 from letapis_mcp.client import letapisClient
+from letapis_mcp.config import Config
+from letapis_mcp.paths import PathHandler
 
 HIDDEN_COPY = "/w/copy_a"
 REMOTE = "/w/copy_a/notes.md"
@@ -64,34 +66,34 @@ class _RecordingClient:
 
 
 @pytest.fixture
-def proxy(monkeypatch, tmp_path):
-    """The proxy wired to a recording client and a cache nobody has written to yet."""
-    from letapis_mcp.config import Config
-    from letapis_mcp.paths import PathHandler
-
+def paths(tmp_path) -> PathHandler:
+    """A cache nobody has written to yet."""
     config = Config()
     config.paths.fetch.cache_dir = tmp_path / "cache"
-    client = _RecordingClient()
-    monkeypatch.setattr(srv, "_client", client)
-    monkeypatch.setattr(srv, "_paths", PathHandler(config))
-    return client
+    return PathHandler(config)
+
+
+async def fetched(client: Any, paths: PathHandler, arguments: dict[str, Any]) -> dict[str, Any]:
+    return await srv.fetch_into_cache(client, paths, "http://test", arguments)
 
 
 @pytest.mark.asyncio
-async def test_the_handler_carries_reveal_through(proxy):
-    result = await srv._handle_fetch_file({"path": REMOTE, "reveal": [HIDDEN_COPY]})
+async def test_the_handler_carries_reveal_through(paths):
+    client = _RecordingClient()
+    result = await fetched(client, paths, {"path": REMOTE, "reveal": [HIDDEN_COPY]})
 
     assert result["status"] == "success", result
-    assert proxy.calls == [(REMOTE, [HIDDEN_COPY])]
+    assert client.calls == [(REMOTE, [HIDDEN_COPY])]
 
 
 @pytest.mark.asyncio
-async def test_a_call_without_reveal_asks_for_nothing_extra(proxy):
+async def test_a_call_without_reveal_asks_for_nothing_extra(paths):
     """The negative twin. `None`, not `[]`: an empty list is a caller saying «reveal
     these none», and the engine would have to tell that from silence for no reason."""
-    await srv._handle_fetch_file({"path": "/w/base/notes.md"})
+    client = _RecordingClient()
+    await fetched(client, paths, {"path": "/w/base/notes.md"})
 
-    assert proxy.calls == [("/w/base/notes.md", None)]
+    assert client.calls == [("/w/base/notes.md", None)]
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +121,7 @@ class _RecordingTransport:
 
 @pytest.mark.asyncio
 async def test_the_client_puts_reveal_on_the_wire():
-    client = letapisClient.__new__(letapisClient)
+    client = letapisClient(Config())
     transport = _RecordingTransport()
     client._client = transport
 
@@ -133,7 +135,7 @@ async def test_the_wire_carries_no_reveal_key_when_none_was_asked_for():
     """The negative twin at the wire. A `reveal=None` in the params dict is sent by
     httpx as an empty value, and an empty `reveal` is not the same request as no
     `reveal` — the key must be absent, not present and blank."""
-    client = letapisClient.__new__(letapisClient)
+    client = letapisClient(Config())
     transport = _RecordingTransport()
     client._client = transport
 
@@ -163,20 +165,12 @@ class _GatedClient:
 
 
 @pytest.fixture
-def gated(monkeypatch, tmp_path):
-    from letapis_mcp.config import Config
-    from letapis_mcp.paths import PathHandler
-
-    config = Config()
-    config.paths.fetch.cache_dir = tmp_path / "cache"
-    client = _GatedClient(HIDDEN_COPY)
-    monkeypatch.setattr(srv, "_client", client)
-    monkeypatch.setattr(srv, "_paths", PathHandler(config))
-    return client
+def gated() -> _GatedClient:
+    return _GatedClient(HIDDEN_COPY)
 
 
 @pytest.mark.asyncio
-async def test_a_file_read_once_with_reveal_is_refused_without_it(gated):
+async def test_a_file_read_once_with_reveal_is_refused_without_it(gated, paths):
     """Permission belongs to the request that is being answered, not to the one that
     came before it.
 
@@ -185,12 +179,12 @@ async def test_a_file_read_once_with_reveal_is_refused_without_it(gated):
     same bytes the first did, with `cached: true`, and the only thing missing is the
     question nobody asked.
     """
-    opened = await srv._handle_fetch_file(
-        {"path": REMOTE, "reveal": [HIDDEN_COPY]}
+    opened = await fetched(
+        gated, paths, {"path": REMOTE, "reveal": [HIDDEN_COPY]}
     )
     assert opened["status"] == "success", opened
 
-    again = await srv._handle_fetch_file({"path": REMOTE})
+    again = await fetched(gated, paths, {"path": REMOTE})
 
     assert again["status"] == "error", again
     assert "local_path" not in again, "a path to the cached copy is the leak itself"
@@ -201,18 +195,18 @@ async def test_a_file_read_once_with_reveal_is_refused_without_it(gated):
 
 
 @pytest.mark.asyncio
-async def test_the_same_file_opens_again_for_a_call_that_names_the_copy(gated):
+async def test_the_same_file_opens_again_for_a_call_that_names_the_copy(gated, paths):
     """…and the refusal above is not the cache turning into a wall: the head working
     in the copy reads its own file as many times as it likes."""
-    await srv._handle_fetch_file({"path": REMOTE, "reveal": [HIDDEN_COPY]})
-    again = await srv._handle_fetch_file({"path": REMOTE, "reveal": [HIDDEN_COPY]})
+    await fetched(gated, paths, {"path": REMOTE, "reveal": [HIDDEN_COPY]})
+    again = await fetched(gated, paths, {"path": REMOTE, "reveal": [HIDDEN_COPY]})
 
     assert again["status"] == "success", again
     assert again["local_path"]
 
 
 @pytest.mark.asyncio
-async def test_an_ordinary_file_still_comes_back_from_the_cache(gated):
+async def test_an_ordinary_file_still_comes_back_from_the_cache(gated, paths):
     """The negative half the fix must not break: a file nobody hid keeps answering, and
     keeps answering under the SAME local name, so an agent that fetched once and read
     that name goes on reading it.
@@ -225,8 +219,8 @@ async def test_an_ordinary_file_still_comes_back_from_the_cache(gated):
     """
     plain = "/w/base/notes.md"
 
-    first = await srv._handle_fetch_file({"path": plain})
-    second = await srv._handle_fetch_file({"path": plain})
+    first = await fetched(gated, paths, {"path": plain})
+    second = await fetched(gated, paths, {"path": plain})
 
     assert first["status"] == second["status"] == "success"
     assert second["local_path"] == first["local_path"], (

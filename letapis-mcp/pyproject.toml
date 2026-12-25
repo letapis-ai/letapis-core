@@ -3,7 +3,7 @@ name = "letapis-mcp"
 version = "0.1.0"
 description = "MCP client for letapis - semantic code search and knowledge graph"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.15"
 license = "MIT"
 authors = [
     { name = "Dev" }
@@ -18,6 +18,11 @@ dependencies = [
     "mcp>=2.3,<3",          # Official MCP SDK
     "httpx>=0.28.0",        # HTTP client for letapis-core API
     "pyyaml>=6.0.0",        # Config file support
+    # Imported directly by the http transport; mcp's bounds promise mcp's own needs, not
+    # ours, so the packages this project imports are declared here.
+    "uvicorn>=0.31.1",      # Serves the streamable-HTTP app (--transport http)
+    "starlette>=0.27",      # The app framework streamable_http_app builds on
+    "sse-starlette>=3.2",   # Its drain switch is what lets a stopping bridge answer
 ]
 
 [dependency-groups]

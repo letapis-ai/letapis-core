@@ -124,6 +124,8 @@ def engine_failure(
         }
     if isinstance(outcome, ErrorStatus):
         body = outcome.body[:BODY_LIMIT]
+        if (conflict := _conflict_in(outcome)) is not None:
+            return conflict
         if (refusal := _refusal_in(outcome)) is not None:
             return refusal
         if outcome.code == 503:
@@ -156,6 +158,21 @@ def engine_failure(
             f"{asked_for} exists cannot be told from this."
         ),
     }
+
+
+def _conflict_in(outcome: ErrorStatus) -> dict[str, Any] | None:
+    """The engine's 409 naming the operation already running, as fields: a head stops it by number."""
+    if outcome.code != 409:
+        return None
+    try:
+        body = json.loads(outcome.body)
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("status") != "conflict":
+        return None
+    if not isinstance(body.get("operation_id"), str):
+        return None
+    return body
 
 
 def _refusal_in(outcome: ErrorStatus) -> dict[str, Any] | None:

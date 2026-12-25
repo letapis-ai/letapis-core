@@ -24,22 +24,23 @@ import letapis_mcp.server as srv
 #: Module state the proxy keeps between calls, and why each one cannot decide a
 #: permission. A name here is a promise, not a description.
 REVIEWED_SERVER_STATE = {
-    # The HTTP client and the configuration: one connection pool and one settings
-    # object. They say WHERE the engine is, never what a caller may read from it.
-    "_client": "where the engine is",
-    "_config": "settings read at startup",
-    # The path handler owns the fetch cache. It no longer answers `fetch_file` — a
-    # cached file is one the engine handed to ONE earlier request, and the permission
-    # went with that request, not with the bytes. What it still answers is a MAPPING,
-    # which is this head's own configuration about a tree already on its own disk.
-    "_paths": "mapping (local tree) + a cache that is no longer a permission",
-    # The tool surface the host was last given or told about. The same for every caller
-    # of this proxy's key; a call reads it only to decide whether to tell the host to
-    # list the tools again, never what to run or what to return.
-    "_shown": "the surface the host holds, compared to announce a change",
-    # The host's connection, kept so a notification can leave outside a request. One
-    # proxy serves one host; the session carries no caller's data, only where to write.
-    "_session": "the host's connection, written to when the tool list changed",
+    # The configured engines: for each its name, address, connection pool and path handler.
+    # They say WHERE an engine is, never what a caller may read from it. A path handler owns
+    # a fetch cache that no longer answers `fetch_file`: a cached file is one the engine
+    # handed to ONE earlier request, and the permission went with that request. What it
+    # still answers is a MAPPING, this head's own configuration about its own disk. An engine
+    # also keeps its last tool list through an outage: names to show, never a permission.
+    "_following": "the list reload running behind the answers, one per engine; it holds no answer",
+    "_held": "tool surfaces heads without a session may hold; decides only whether to announce",
+    "_engines": "where each engine is, its mapping, and the last tool list it gave",
+    # The per-connection views: each head's session handle and the surface it was last
+    # given or told about. Routing for announcements — which head hears «list again» —
+    # never a permission: a call reads a view only to decide whether to tell THAT head
+    # to list again, never what to run or what to return.
+    "_hosts": "per-head view of the shown surface, so each head is told once and only it",
+    # The reader of the transport's session ids. It keeps one bit, «already said the
+    # registry cannot be read»: the proxy's own diagnostic, nothing of any caller's.
+    "_ledger": "which sessions still live, plus the one-time note that it cannot tell",
     # The `subscriptions/listen` fan-out of the 2026-07-28 wire: the open streams of
     # this server and the events already queued on them. The one event kind it ever
     # carries is «list the tools again» — the content comes from the engine's answer to
@@ -62,6 +63,12 @@ REVIEWED_CLIENT_STATE = {
         "the same for every caller of this proxy's key, routing, never permission"
     ),
     "_transport": "test seam for the pool",
+    "last_tool_list": "the latest list loaded, names to show in an outage; never a permission",
+    "instructions": "the engine's own account of itself, the same for every head",
+    "_calls": (
+        "requests in flight per connection pool. It decides only when a replaced pool is "
+        "closed, and no call reads it to choose what it sends or returns"
+    ),
     "_loading": (
         "the one load of the tool list in flight, which callers arriving meanwhile "
         "wait for; it ends as `_tool_list` and is gone, and holds nothing per caller"

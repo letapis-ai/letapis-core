@@ -115,9 +115,10 @@ class RawSession:
     def list_tools(self, extensions: dict[str, dict] | None = None) -> dict:
         """`tools/list`: what the server shows this client — and the moment it records as shown.
 
-        The proxy remembers the surface it listed (`server._shown`) and only ever announces a
-        difference from it, so a probe that expects a notification has to be listed once first,
-        exactly as every real host does after `initialize`.
+        The proxy remembers, per connected head (`server._hosts`, keyed by session), the surface
+        that head was shown, and only ever announces a difference from it — so a probe that
+        expects a notification has to be listed once first, exactly as every real host does
+        after `initialize`.
         """
         return self.request("tools/list", {"_meta": self.meta(extensions)})["result"]
 

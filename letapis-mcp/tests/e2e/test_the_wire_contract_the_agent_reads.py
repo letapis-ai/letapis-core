@@ -12,7 +12,6 @@ import pytest
 from tests.e2e.engine_double import (
     EngineDouble,
     Reply,
-    call,
     proxy,
     unused_url,
     write_config,
@@ -30,6 +29,8 @@ ENGINE_TOOLS = [
     {"name": "blast_radius", "method": "POST", "endpoint": "/api/v1/blast_radius", "description": "callers",
      "inputSchema": {"type": "object", "properties": {"symbol": {"type": "string"}}}},
     {"name": "ena_get_context", "method": "POST", "endpoint": "/api/v1/ena_get_context", "description": "recall",
+     "inputSchema": {"type": "object"}},
+    {"name": "ena_add_episode", "method": "POST", "endpoint": "/api/v1/ena_add_episode", "description": "write",
      "inputSchema": {"type": "object"}},
     {"name": "list_folders", "method": "GET", "endpoint": "/api/v1/folders", "description": "folders",
      "inputSchema": {"type": "object"}},
@@ -137,7 +138,21 @@ async def test_with_the_engine_down_a_call_is_an_answer_and_not_an_error(tmp_pat
     """An expected state must not be `isError`: an early error teaches the agent to leave letapis."""
     async with proxy(write_config(tmp_path, unused_url())) as session:
         result = await session.call_tool("search", {"query": "x"})
-        status = await call(session, "letapis_status", {})
-    assert not is_error(result), result
+        asked = await session.call_tool("letapis_status", {})
+    assert not is_error(result) and not is_error(asked), (result, asked)
+    status = json.loads(asked.content[0].text)
     assert status.get("status") == "unavailable", status
     assert "letapis_status" in status.get("message", ""), status
+    assert "connection refused" in status["message"], status
+
+
+async def test_an_answer_the_proxy_trips_over_reaches_the_agent_as_an_error(tmp_path, engine):
+    def script(request):
+        if request.path == "/api/v1/search":
+            return Reply.json(200, {"status": "success", "results": ["not an object"]})
+        return serving(request)
+
+    async with proxy(write_config(tmp_path, engine(script).url)) as session:
+        result = await session.call_tool("search", {"query": "x"})
+    assert not is_error(result), result
+    assert "Unexpected proxy error" in json.loads(result.content[0].text)["message"], result

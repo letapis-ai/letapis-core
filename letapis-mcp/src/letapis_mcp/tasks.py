@@ -147,10 +147,11 @@ def get_task(task_id: str, answer: dict[str, Any]) -> dict[str, Any]:
     elif task["status"] == "failed":
         error = operation.get("error")
         if isinstance(error, dict):
-            result["error"] = {
-                "code": int(error.get("code", -32000)),
-                "message": str(error.get("message", "operation failed")),
-            }
+            code, message = error.get("code"), str(error.get("message", "operation failed"))
+            # The engine names a refusal by a word (`invalid_path`); a JSON-RPC code is a number.
+            if isinstance(code, str):
+                message = f"{code}: {message}"
+            result["error"] = {"code": code if isinstance(code, int) else -32000, "message": message}
             if "data" in error:
                 result["error"]["data"] = error["data"]
         else:

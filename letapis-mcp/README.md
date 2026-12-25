@@ -139,6 +139,30 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 }
 ```
 
+## One Bridge for All Sessions
+
+The blocks above start one proxy per session, and that is the default. To share one proxy between
+all sessions, run it as a service:
+
+```bash
+uv run --project /path/to/letapis-mcp letapis-mcp --transport http --port 31330
+curl http://127.0.0.1:31330/health
+```
+
+and register its address, `http://127.0.0.1:31330/mcp`, instead of a command:
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --scope user --transport http letapis http://127.0.0.1:31330/mcp` |
+| Codex | `codex mcp add letapis --url http://127.0.0.1:31330/mcp` |
+| OpenCode 1 | `"mcp": {"letapis": {"type": "remote", "url": "http://127.0.0.1:31330/mcp"}}` ([docs](https://opencode.ai/v1/docs/mcp-servers/)) |
+| OpenCode 2 | `"mcp": {"servers": {"letapis": {"type": "remote", "url": "http://127.0.0.1:31330/mcp"}}}` ([docs](https://opencode.ai/docs/mcp-servers/)) |
+| Cursor | `"mcpServers": {"letapis": {"url": "http://127.0.0.1:31330/mcp"}}` ([docs](https://cursor.com/docs/context/mcp)) |
+
+Remove the command entry the client had, so it does not end up with two servers. Keeping the
+service up across restarts, and switching off the server of the Claude Code plugin, are described
+in `ONBOARDING.md` of the letapis-core repository, step 9.
+
 ## Deployment Scenarios
 
 ### Scenario 1: Local (Same Machine)
@@ -181,7 +205,8 @@ letapis-core on a remote server. Either path mapping or fetch is required.
 │                      │          │                          │
 │  Claude Desktop      │────────→ │  letapis-core              │
 │       ↓              │          │    ↓                     │
-│  letapis-mcp (stdio)   │          │  Neo4j + Embeddings      │
+│  letapis-mcp           │          │  Neo4j + Embeddings      │
+│  (stdio | http)        │          │                          │
 │       ↓              │          │    ↓                     │
 │  ~/.letapis_cache/     │          │  /workspace/project/     │
 │  (fetched files)     │          │                          │
@@ -213,7 +238,7 @@ paths:
   fetch:
     enabled: true
     cache_dir: ~/.letapis_cache
-    clear_on_start: true  # Fresh cache each session
+    max_age_seconds: 3600  # Downloads older than this are removed; your own files and downloads you edited stay
 ```
 
 Claude uses the `fetch_file` tool to download files.
@@ -270,9 +295,19 @@ paths:
 letapis-mcp [OPTIONS]
 
 Options:
-  -c, --config PATH    Path to config file (YAML)
-  -h, --help           Show help message
+  -c, --config PATH         Path to config file (YAML)
+  --transport {stdio,http}  How hosts reach the bridge (default: stdio)
+  --port PORT               Port to listen on; required with --transport http
+  -h, --help                Show help message
 ```
+
+**Service shape.** `--transport http` runs the bridge as one network service instead of one
+process per host: streamable MCP on `/mcp`, a plain-GET liveness probe at `/health`
+(200 `{"status":"ok"}`), bound to 127.0.0.1. A head with a session gets its own view of the
+tool surface; heads of the 2026-07-28 protocol have none and share one. A change an engine made
+is announced to all of them. One bridge reads one
+settings file, which may list several engines (see Several Engines).
+`stdio` stays the default for per-host launches.
 
 ### Environment Variables
 
@@ -316,13 +351,59 @@ paths:
   fetch:
     enabled: true
     cache_dir: ~/.letapis_cache
-    clear_on_start: true  # Clean cache on startup
+    max_age_seconds: 3600  # Downloads older than this are removed; your own files and downloads you edited stay
+    clear_on_start: false  # true erases the whole directory at start, other proxies' files too
 
 # Where engine failures are recorded (on by default)
 log:
   enabled: true
   file: ~/Library/Logs/letapis-mcp/letapis-mcp.log
 ```
+
+### Several Engines
+
+One proxy can serve several engines. List them by name; each has `server` and `paths` of its own:
+
+```yaml
+default_engine: local
+all_timeout_seconds: 25
+engines:
+  local:
+    server:
+      url: http://localhost:3131
+  global:
+    server:
+      url: http://192.168.1.100:3000
+      api_key: ${LETAPIS_GLOBAL_KEY}
+    paths:
+      fetch:
+        cache_dir: ~/.letapis_cache  # files go to ~/.letapis_cache/global
+```
+
+- Every tool takes `engine`. A call without it goes to `default_engine`.
+- The answer, and each search result in it, carries `engine`: the name of the engine it came from.
+- A tool or a parameter only some engines have is shown and says so (`Only on: global.`).
+- An unknown engine, or a parameter the named engine does not know, is refused in words and
+  nothing is asked: an engine ignores an unknown parameter in silence.
+- An engine that is down or slow does not hold the tool list of the others: the start and the
+  list wait `patience_seconds` (2) for it, the default engine included, and then go without it. Its
+  tools are announced once it answers.
+- `default_engine` is required, `all` is reserved, and `server`/`paths` beside `engines` are
+  refused. `LETAPIS_SERVER_URL`, `LETAPIS_API_KEY`, `LETAPIS_TIMEOUT`, `LETAPIS_CACHE_DIR` and
+  `LETAPIS_FETCH_ENABLED` do not apply: they cannot say which engine they mean.
+- `engine: "all"` asks every engine and answers side by side, under `engines`, for tools that
+  only look things up. Together they bring up to 20 results, shared equally. An engine that is
+  silent for `all_timeout_seconds` (25) is named in `not_answered`; the others still answer.
+- An empty or lost answer of one engine carries `elsewhere`: which engines were not asked.
+- The number of a background operation carries its engine, `global:indexing-…`, and
+  `get_operation`, `cancel_operation`, `tasks/get` and `tasks/cancel` follow it there. A bare
+  number goes to `default_engine`.
+- Downloads of each engine go to a directory of its own, `<cache_dir>/<engine>`.
+
+With one engine, in either form of the file, there is no `engine` parameter and answers are
+the engine's own; a call that names `engine` is refused and nothing is asked. The start waits
+`patience_seconds` for that engine too, and so do the tool list and `letapis_status`; over stdio,
+where the introduction is taken once, the start waits up to ten times as long, 20 s at most.
 
 ### Failure Log
 
@@ -374,12 +455,17 @@ they would let a cached file stand in for permission, so the split is spelled ou
 may see, so this only puts a local name on what it returned:
 
 1. **Path Mapping** - If path matches a mapping, adds the local path
-2. **Cache Lookup** - If the file was fetched before, adds the cached path
+2. **Cache Lookup** - If the file was fetched before and not edited since, adds the cached path
 3. **Otherwise** - the remote path is left as it is (use `fetch_file` to download)
 
 Example: letapis-core returns `/workspace/project/src/main.py`
 - With mapping `/workspace/project` -> `/Users/you/project`
 - Returns `/Users/you/project/src/main.py`
+
+A file in the cache that is not this proxy's download as it was made — edited, or put there by
+a person — is never overwritten, and neither is anything behind a link: the fresh text goes to
+`.letapis-aside/` inside the cache, at the same path, and the answer of `fetch_file` says so.
+Files downloaded by a version that kept no marks count as yours: clear the cache once.
 
 **Asking for a file with `fetch_file`.** Here the cache is NOT consulted, and that is
 deliberate:

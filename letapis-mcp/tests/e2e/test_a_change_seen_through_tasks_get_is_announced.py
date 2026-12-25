@@ -14,11 +14,12 @@ ordinary call is `test_new_tools_are_announced_when_they_arrive.py`.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
 
-from tests.e2e.engine_double import EngineDouble, Reply, write_config
+from tests.e2e.engine_double import TOOLS, EngineDouble, Reply, write_config
 from tests.e2e.raw_session import RawSession
 
 pytestmark = pytest.mark.asyncio
@@ -121,6 +122,10 @@ def test_a_set_change_learned_while_answering_tasks_get_is_announced(tmp_path, e
     engine_factory(serving(GROWN_REGISTRY), port=first.port)
 
     got = session.request("tasks/get", {"taskId": OP_ID, "_meta": session.meta(TASKS_EXT)})["result"]
+    # The reload follows the answer, so the news arrives after it.
+    deadline = time.monotonic() + 5
+    while "notifications/tools/list_changed" not in notified(session) and time.monotonic() < deadline:
+        time.sleep(0.05)
     session.close()
 
     assert got["taskId"] == OP_ID, got
@@ -137,9 +142,14 @@ def test_a_change_the_client_already_has_does_not_notify(tmp_path, engine_factor
     session.call_tool("index_folder", {"path": "/x"}, TASKS_EXT)
 
     first.stop()
-    engine_factory(serving(FIRST_REGISTRY), port=first.port)
+    second = engine_factory(serving(FIRST_REGISTRY), port=first.port)
 
     got = session.request("tasks/get", {"taskId": OP_ID, "_meta": session.meta(TASKS_EXT)})["result"]
+    # Silence means something only once the reload behind the answer has happened.
+    deadline = time.monotonic() + 5
+    while TOOLS not in second.seen and time.monotonic() < deadline:
+        time.sleep(0.05)
+    session.list_tools(TASKS_EXT)
     session.close()
 
     assert got["taskId"] == OP_ID, got

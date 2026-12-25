@@ -13,6 +13,7 @@ silent. The pair — a refresh that succeeds and announces the new set — is
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -72,6 +73,9 @@ async def test_a_successful_answer_survives_a_failed_list_refresh(tmp_path: Path
             script.alive = False
             asked_before = script.tools_asks
             payload = await call(session, "search", {"query": "x"})
+            async with asyncio.timeout(5):
+                while script.tools_asks == asked_before:
+                    await asyncio.sleep(0.05)
     finally:
         double.stop()
 
