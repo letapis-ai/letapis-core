@@ -38,8 +38,7 @@ the engine.
 
 ```python
 op = mcp__<engine>__deep_index(path="/path/to/document.pdf", scope_id="descriptive-name")
-mcp__<engine>__get_operation(operation_id=op["operation_id"])       # status · phase · result
-mcp__<engine>__get_indexing_progress(scope_id="descriptive-name")   # progress for this scope
+mcp__<engine>__get_operation(operation_id=op["operation_id"])   # status · phase · progress · result
 ```
 
 A small file is instant, a large PDF takes seconds, a big folder takes minutes. **Querying before

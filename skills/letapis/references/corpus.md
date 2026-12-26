@@ -42,7 +42,9 @@ makes that decision easy.
 
 A file is turned away by more than one mechanism, and only the last of them is per-folder: the
 engine's built-in list, the machine's `indexing.exclude_patterns`, a set of binary extensions and
-file names refused before anything is read, and finally the folder's own `ignore_patterns`.
+file names refused before anything is read, and finally the folder's own `ignore_patterns`. A list
+of names of keys and password files is refused whatever the folder says, and it is worth knowing what is not on
+it: [below](#names-of-keys-and-passwords-the-engine-refuses).
 Patterns use `/` as the separator on every platform. A pattern that does not compile, or one
 with `\` where a separator was meant, is refused by `index_folder` and `update_folder` with
 `invalid_ignore_pattern` before anything is saved; each entry carries the `pattern`, the `reason`
@@ -265,17 +267,55 @@ setting: follow the change with `force_reindex` on the folder, or search by mean
 answering from the old chunks and gives no sign of it. `cpp` is a lens only and needs no reindex; a
 name that sits in both lists changes both.
 
+### Names of keys and passwords the engine refuses
+
+The engine does not read a file whose name is on this list. It goes by the name; what is not on the list is
+read as text.
+
+- **Whole names, in letters of any case:** `.env`, `.env.local`, `.env.development`, `.env.production`,
+  `.env.test`, `.env.staging`, `.env.example`, `.npmrc`, `.yarnrc`, `.pypirc`, `.netrc`, `_netrc`, `id_rsa`,
+  `id_dsa`, `id_ecdsa`, `id_ed25519`, `credentials`, `secrets.yml`, `secrets.yaml`, `secrets.json`,
+  `master.key`, `production.key`.
+- **Extensions:** `.pem`, `.p12`, `.pfx`, `.cer`, `.crt`, `.der`, `.pub`, `.ppk`, `.jks`, `.bks`, `.keystore`,
+  `.credentials`, `.secret`, and a file called by one of them alone, such as `.pem`. A `.key` file is judged by
+  its content too, because Keynote documents bear the same extension.
+- **A link** is refused when any name it leads through is on the list. Other links are read.
+
+**Common names that are not on the list, and are read:** `.env.prod`, `.env.dev`, `prod.env`, `.envrc`,
+`credentials.json`, `secrets.toml`, `secret.yaml`, `.pgpass`, `.htpasswd`, `*.p8`, `id_ed25519_work`. So are a
+password written inside an ordinary file, a hard link, and a copy under another name. When you meet such a file
+in a watched folder, tell the person. It is best moved out of the folder. To leave it there and out of search,
+add its name to the folder's `ignore_patterns`, keeping the ones already there, and run
+`cleanup_orphaned_files`: excluding alone does not remove what is already indexed. `fetch_file` gives an
+excluded file to whoever asks for its path.
+
+**How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
+`sensitive_file` for a whole name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
+or 400 where it does not serve the extension at all.
+
+**An engine before `<version>`** judged a link by its own name, knew the whole names in small letters only, and
+read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
+takes such texts out of search. A research scope keeps them until `deep_index` runs again on the same path with
+the same `scope_id`. If the link has since been listed in the folder's `.gitignore`, or the scope was built from
+the link itself, the text stays even then: delete the scope with `delete_research_graph` and build it anew. A
+key or a password that was read has to be changed.
+
 ### Documents the engine does not read itself
 
-Spreadsheets, presentations, and PDFs with pictures or empty pages are read by the **extractor** (scans only
-with its optional reader for them), a separate program the
-engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
+Spreadsheets, presentations, LibreOffice documents, Apple Pages, Numbers and Keynote documents, and PDFs with
+pictures or empty pages are read by the **extractor** (scans only with its optional reader for them), a
+separate program the engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
 `dependencies.extractor`, where `off` means none is connected and such files are not in the index.
 
 - **Who reads what.** The extractor names its formats itself. A format the engine opens stays with the
   engine: text, `.docx`, and a PDF in which every page has text and none has a picture; a PDF with an
   empty page or a picture goes to the extractor. `reading.parsers` hands over more, for example
   `".docx": extract`.
+- **Keynote needs no line there.** From `<version>` the engine tells a Keynote document from a private key
+  by its content, and only the document goes to the extractor. A line `".key": extract` sends the keys as
+  well. A document called `master.key` or `production.key` is taken for a key: rename it. So is one still in
+  iCloud that was never read: download it, and the next pass over the folder takes it.
 - **Where the text goes.** Beside the document, in `.letapis/<file name>/index.md`. A hit carries the
   document in `path` and that text file in `id`. The folder's rules judge the text by its document:
   `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
@@ -303,6 +343,12 @@ mcp__<engine>__get_operation(operation_id=op["operation_id"])   # status · phas
 mcp__<engine>__list_operations()                                # everything in flight right now
 mcp__<engine>__cancel_operation(operation_id=…)                 # stops at the next safe boundary
 ```
+
+**`waiting_for_embedder` is a wait, not a hang.** While a pass has calls to the vector model, `phase` in
+`list_operations` and `get_operation`, `status` in `get_indexing_progress` and `last_run` in `list_folders`
+say so: `waiting_for_embedder` when the calls stand in line for the model, `embedding` when it is computing
+one. The counts beside the word in `get_indexing_progress` may be of the folder's previous run; the run itself
+is in `list_operations`. `last_run` comes only when `list_folders` is asked with `folder` or `full=true`.
 
 **A call that returned is not a job that finished.** Treating the return value as completion is how
 a search gets run against a half-built index and comes back thin — which looks exactly like "there
@@ -346,7 +392,7 @@ Overlapping means inside the folder, over it, or the folder itself.
 
 The engine may run on another machine or inside a container, and it reports paths as **it** sees
 them. When a path from a hit does not resolve on your disk, `fetch_file(path=…)` pulls the file
-from the engine rather than leaving you to work out the mapping. And every call that takes a
+from the engine rather than leaving you to work out the mapping. It refuses the names of keys and password files [listed above](#names-of-keys-and-passwords-the-engine-refuses). And every call that takes a
 folder wants the path exactly as `list_folders` reports it — not the one you would type.
 
 **A path that does not start at a root is refused by name, and nothing is read or changed.** The

@@ -93,10 +93,11 @@ search:
   # Passing an `instruction` alongside the query helps for the cross-language case.
 
 # The extractor: a separate program that reads documents for the engine — PDFs, spreadsheets,
-# presentations; scans only with its optional reader for them. Without a url it is off. Needs engine 26.1224.1 or newer.
+# presentations, LibreOffice and Apple documents; scans only with its optional reader for them. Without a url it is off. Needs engine 26.1224.1 or newer. Keynote: <version> or newer.
 # reading:
 #   url: "http://127.0.0.1:8100"  # all that is needed: the engine asks the extractor which formats it reads
 #   parsers: {}                 # [default] formats the engine would read itself, given to the extractor: {".docx": extract, ".eml": extract}
+#                               # keys and certificates go to it only by a line here; Keynote documents (.key) need none, and a line for .key sends keys too
 #   timeout: 30.0               # [default] seconds the extractor may keep silent; a file on its way may take longer while it moves
 #   retry_cooldown_s: 30.0      # [default] seconds the engine waits after a failed call before it calls again
 #   task_poll_s: 60.0           # [default] seconds between two looks at the extractor when no event comes: its readers, the files sent, the files waiting

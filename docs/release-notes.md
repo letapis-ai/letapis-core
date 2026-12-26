@@ -9,6 +9,60 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## <version>
+
+**Update, then check whether the earlier version had read any of your keys or passwords.** It could take some of them for ordinary text. Such a text stood in the index, was sent to the embedding model, and could turn up in what your assistant found. The update takes it out of search. The key or the password itself you have to change.
+
+1. **Update the engine**: press **Update** in the panel. When the engine starts again, it goes through every watched folder by itself and removes what it no longer accepts.
+2. **Look for files that could have been read.** On macOS or Linux, run this in each watched folder:
+
+   ```bash
+   find . \( -type l -o -iname '.env*' -o -iname 'credentials*' -o -iname 'secrets*' -o -iname 'id_*' \
+     -o -name '.pem' -o -name '.key' -o -name '.secret' -o -name '.credentials' \) \
+     -not -path '*/node_modules/*' -not -path '*/.git/*' -exec ls -ld {} +
+   ```
+
+   The earlier version read three kinds of them:
+   - a link (`->` in the list) that leads to a key or a file of passwords, directly or through another link;
+   - a known name in other letters: `.ENV`, `Credentials`, `Secrets.yaml`. The same names in small letters were refused already;
+   - a file called just `.pem`, `.key`, `.secret` or `.credentials`, with nothing before the dot.
+3. **Change the keys and passwords in the files you found.**
+4. **Open your `config.yaml` and look at `reading.parsers`.** If it has `".key": extract`, remove that and restart the engine: with it, every `.key` file in your folders goes to the extractor, private keys included. If the extractor runs on another machine, change those keys. Do the same if you had the line earlier and removed it.
+
+**The engine refuses an exact list of names, and some common ones are not on it.** It reads `.env.prod`, `credentials.json`, `.pgpass` and `*.p8` as text. The best place for such files is outside the watched folders. If they have to stay, add their names to `indexing.exclude_patterns` in `config.yaml`, restart the engine and ask your assistant to run `cleanup_orphaned_files`. They are then gone from search, but `fetch_file` still gives them to whoever asks for the exact path. The whole list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
+
+**Research scopes are cleaned separately.** A scope is what `deep_index` builds when an assistant studies a book or a folder in depth. If you never asked for that, skip this. `list_research_graphs` shows the scopes and the `source_path` each was built from. If a scope covers a file you found in step 2, run `deep_index` again with the same path and the same `scope_id`. That does not help when the link is now listed in the folder's `.gitignore`, or when the scope was built from the link itself: delete the scope with `delete_research_graph` and build it anew.
+
+### Links and unusual spellings no longer hide a key
+
+A link is now judged by every name it leads through. Other links are read as before.
+
+`fetch_file` refuses the names on the list too. It used to hand out `.env` or `secrets.json` to whoever asked for the path, so if other people or machines can reach your engine, change what those files hold.
+
+In the answer of `get_indexing_progress` for a folder, `skip_reasons` counts the links that were refused under a new word, `leads_to_a_secret`.
+
+### Keynote documents are found by search
+
+This needs an extractor that reads `.key`; `letapis-extract check` prints what yours reads. No line in `reading.parsers` is needed. The engine tells a Keynote document from a private key by its content and sends only the document.
+
+The documents already in your folders are taken when the engine starts. One that is still in iCloud has to be downloaded first. One called `master.key` or `production.key` has to be renamed, because these names are on the list.
+
+### A folder that waits for the embedding model says so
+
+A pass that stood in line for the model looked like one that hung at the same percentage. Now `phase` in `list_operations` and `get_operation`, and `status` in `get_indexing_progress`, read `waiting_for_embedder` while its calls wait and `embedding` while the model computes one. `list_folders` shows the same word in `last_run` when you ask with `folder` or `full=true`.
+
+If you read `get_indexing_progress` from a script: a folder that waits and has no pass on record now answers with `path` and `status` alone, where it answered `not_found`. The call no longer takes `scope_id`, which never changed the answer; follow a `deep_index` with `get_operation` and the id it returned.
+
+### The engine notices when file events stop
+
+The system can stop telling the engine about edits, and then saved files are missing from search. The engine now checks once a minute, opens a new subscription by itself and walks the folders for what was missed. You do not have to restart it. A missed edit is usually found within a few minutes; while the event service of the system does not answer, it can take up to an hour.
+
+`dependencies` in `/api/v1/health` has a new row about this, `file_events`: [health.md](health.md#the-file_events-row).
+
+### A shortened file leaves nothing behind in a research scope
+
+When the target of a link became shorter, a second `deep_index` left the end of the former text in the scope. It is now removed.
+
 ## 26.1225.3
 
 **Update your Qdrant to 1.21.** The engine now keeps the field indexes of your collection on disk instead of in memory. On a collection of a million points Qdrant went from 3.8 GB of memory to 2 GB.

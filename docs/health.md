@@ -34,6 +34,7 @@ unidentified.
 | `reranker` | `state` from the last outcome the engine saw, not from a config switch: `off` when configured out, `unknown` until a call has been made (the `note` then counts documents left unscored if the engine declined to send), `ok` while the last call answered — naming unscored documents if some remained — and `degraded` with the last error after a failure |
 | `embeddings` | the embedder's own ledger, the row below |
 | `extractor` | the program that reads documents for the engine, when one is connected: [its own row](#the-extractor-row) |
+| `file_events` | whether edits on the disk reach the engine by themselves: [its own row](#the-file_events-row) |
 
 ### The `embeddings` row
 
@@ -67,7 +68,8 @@ a slow server under indexation looks exactly like a hung one.
 ### The `extractor` row
 
 The extractor is a separate program that reads what the engine does not: spreadsheets,
-presentations, PDFs with pictures or empty pages; scans only with its optional reader for them.
+presentations, LibreOffice and Apple documents, PDFs with pictures or empty pages; scans only with its
+optional reader for them.
 It is connected with `reading.url`; without that setting the row says `off` and
 nothing here concerns you.
 
@@ -103,6 +105,31 @@ changes.
 
 `sent` standing above zero with a growing `oldest_sent_s` means the extractor took a file and is
 silent about it: look at the extractor. `get_embedding_errors` names the files one by one.
+
+### The `file_events` row
+
+The operating system tells the engine about every edit. Once a minute the engine writes a small file of its
+own and checks that the event arrives. When it does not, the engine opens a new subscription and walks the
+folders for what was missed. Wait, and do not restart or reindex: a missed edit is usually found within a few
+minutes. While the event service of the system does not answer, the folders are walked less and less often, down
+to once an hour, and edits are found with that delay.
+
+| `state` | When |
+|---|---|
+| `ok` | events arrive, and no folder is owed a walk |
+| `degraded` | events do not arrive, or they do again and some folders are still to be walked. `note` says which of the two, and how many folders are waiting |
+| `unknown` | not checked yet, no folder is watched, the check cannot be made, or its file was written and the event did not come; `note` says why |
+
+| Field | What it is |
+|---|---|
+| `since` | since when the events have not arrived; `null` in every other case, and also when a subscription does not open at all |
+| `checked_at` | when the last check was made |
+
+The top-level `status` does not depend on this row. If the row says `ok` and a file is still not found, look at
+the folder's `ignore_patterns` and at `get_embedding_errors`.
+
+The check covers this machine only. An edit made from another computer on a network drive may bring no event
+while the row says `ok`.
 
 ## The `gap` block
 
