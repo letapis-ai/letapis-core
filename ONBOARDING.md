@@ -618,7 +618,7 @@ would make the engine remember its own memories, and the copies pile up.
 letapis works without this step. On its own the engine reads text, Word, and PDFs that hold text. The
 **extractor** is a separate program that also reads Excel, PowerPoint, old Word, LibreOffice and Apple
 Pages, Numbers and Keynote files, and gets more of the text out of Word and PDF. Keynote documents are found
-by search from engine `<version>` on. It needs no model and takes about 200 MB. Scans need more than this
+by search from engine `26.1226.1` on. It needs no model and takes about 200 MB. Scans need more than this
 step: see [its own page](https://github.com/letapis-ai/letapis-extract#scans-and-pictures).
 
 - [ ] **Check the engine's version first: 26.1224.1 or newer.** The engine row in the panel shows it.

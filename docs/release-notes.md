@@ -9,7 +9,7 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
-## <version>
+## 26.1226.1
 
 **Update, then check whether the earlier version had read any of your keys or passwords.** It could take some of them for ordinary text. Such a text stood in the index, was sent to the embedding model, and could turn up in what your assistant found. The update takes it out of search. The key or the password itself you have to change.
 

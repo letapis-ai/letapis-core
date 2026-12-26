@@ -308,7 +308,7 @@ remove what is already indexed. `fetch_file` gives an excluded file to whoever a
 of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
 or 400 where it does not serve the extension at all.
 
-**An engine before `<version>`** judged a link by its own name, knew
+**An engine before `26.1226.1`** judged a link by its own name, knew
 fewer names and those in small letters only, and read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
 takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
 folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
@@ -332,7 +332,7 @@ separate program the engine is connected to with `reading.url` in its config. `/
   engine: text, `.docx`, and a PDF in which every page has text and none has a picture; a PDF with an
   empty page or a picture goes to the extractor. `reading.parsers` hands over more, for example
   `".docx": extract`.
-- **Keynote needs no line there.** From `<version>` the engine tells a Keynote document from a private key
+- **Keynote needs no line there.** From `26.1226.1` the engine tells a Keynote document from a private key
   by its content, and only the document goes to the extractor. A line `".key": extract` sends the keys as
   well. A document called `master.key` or `production.key` is taken for a key: rename it. So is one still in
   iCloud that was never read: download it, and the next pass over the folder takes it.

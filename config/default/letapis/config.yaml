@@ -93,7 +93,7 @@ search:
   # Passing an `instruction` alongside the query helps for the cross-language case.
 
 # The extractor: a separate program that reads documents for the engine — PDFs, spreadsheets,
-# presentations, LibreOffice and Apple documents; scans only with its optional reader for them. Without a url it is off. Needs engine 26.1224.1 or newer. Keynote: <version> or newer.
+# presentations, LibreOffice and Apple documents; scans only with its optional reader for them. Without a url it is off. Needs engine 26.1224.1 or newer. Keynote: 26.1226.1 or newer.
 # reading:
 #   url: "http://127.0.0.1:8100"  # all that is needed: the engine asks the extractor which formats it reads
 #   parsers: {}                 # [default] formats the engine would read itself, given to the extractor: {".docx": extract, ".eml": extract}
