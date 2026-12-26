@@ -43,8 +43,8 @@ makes that decision easy.
 A file is turned away by more than one mechanism, and only the last of them is per-folder: the
 engine's built-in list, the machine's `indexing.exclude_patterns`, a set of binary extensions and
 file names refused before anything is read, and finally the folder's own `ignore_patterns`. A list
-of names of keys and password files is refused whatever the folder says, and it is worth knowing what is not on
-it: [below](#names-of-keys-and-passwords-the-engine-refuses).
+of names of keys and password files is refused whatever the folder says:
+[below](#names-of-keys-and-passwords-the-engine-refuses).
 Patterns use `/` as the separator on every platform. A pattern that does not compile, or one
 with `\` where a separator was meant, is refused by `index_folder` and `update_folder` with
 `invalid_ignore_pattern` before anything is saved; each entry carries the `pattern`, the `reason`
@@ -269,33 +269,42 @@ name that sits in both lists changes both.
 
 ### Names of keys and passwords the engine refuses
 
-The engine does not read a file whose name is on this list. It goes by the name; what is not on the list is
-read as text.
+The engine does not read a file whose name says that it holds keys or passwords. It goes by the name alone, in
+letters of any case; what a file holds is not looked at, except in a `.key` file, because Keynote documents bear
+the same extension.
 
-- **Whole names, in letters of any case:** `.env`, `.env.local`, `.env.development`, `.env.production`,
-  `.env.test`, `.env.staging`, `.env.example`, `.npmrc`, `.yarnrc`, `.pypirc`, `.netrc`, `_netrc`, `id_rsa`,
-  `id_dsa`, `id_ecdsa`, `id_ed25519`, `credentials`, `secrets.yml`, `secrets.yaml`, `secrets.json`,
-  `master.key`, `production.key`.
-- **Extensions:** `.pem`, `.p12`, `.pfx`, `.cer`, `.crt`, `.der`, `.pub`, `.ppk`, `.jks`, `.bks`, `.keystore`,
-  `.credentials`, `.secret`, and a file called by one of them alone, such as `.pem`. A `.key` file is judged by
-  its content too, because Keynote documents bear the same extension.
-- **A link** is refused when any name it leads through is on the list. Other links are read.
+- **Settings with passwords:** `.env`, `.env.` with any ending, `.env-…`, `.env_…`, every `*.env`, `.envrc`.
+- **`credentials`, `credential`, `secrets`, `secret`**, with or without a dot in front, with the extension
+  `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.xml`, `.csv`, `.txt` or `.properties`; also
+  `credentials` and `.secrets` alone, `client_secret*.json`, `service-account*.json`, `service_account*.json`,
+  `application_default_credentials.json`, `credentials.tfrc.json`, `http-client.private.env.json`,
+  `*.secret.exs`, `secret_token.rb`, `passwords.txt`, `passwords.csv`.
+- **Files of tools:** `.npmrc`, `.yarnrc`, `.pypirc`, `.netrc`, `_netrc`, `.pgpass`, `pgpass`, `pgpass.conf`,
+  `.htpasswd`, `htpasswd`, `.git-credentials`, `.my.cnf`, `.mylogin.cnf`, `.s3cfg`, `.boto`, `.dockercfg`,
+  `.dockerconfigjson`, `.vault-token`, `kubeconfig`, `kubeconfig.yaml`, `kubeconfig.yml`, `sftp-config.json`,
+  `*.tfvars`, `*.tfvars.json`.
+- **Keys:** `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, also with an ending after `.`, `-` or `_`; `master.key`,
+  `production.key`; the extensions `.pem`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.cer`, `.crt`, `.der`, `.pub`,
+  `.ppk`, `.jks`, `.bks`, `.keystore`, `.ovpn`, `.credentials`, `.secret`, and a file called by one of them alone.
+- **A copy** of any of these: `id_rsa.old`, `credentials.json.bak`, `secrets.yaml~`.
+- **A link** when any name it leads through is one of these. Other links are read.
 
-**Common names that are not on the list, and are read:** `.env.prod`, `.env.dev`, `prod.env`, `.envrc`,
-`credentials.json`, `secrets.toml`, `secret.yaml`, `.pgpass`, `.htpasswd`, `*.p8`, `id_ed25519_work`. So are a
-password written inside an ordinary file, a hard link, and a copy under another name. When you meet such a file
-in a watched folder, tell the person. It is best moved out of the folder. To leave it there and out of search,
-add its name to the folder's `ignore_patterns`, keeping the ones already there, and run
-`cleanup_orphaned_files`: excluding alone does not remove what is already indexed. `fetch_file` gives an
-excluded file to whoever asks for its path.
+**Read as before:** prose, code and pictures with such a name, `credentials.md` or `secrets.test.ts`, and
+templates, with `example`, `sample`, `template` or `dist` in the name. `.env.example` alone is refused.
+
+**What the engine cannot know:** a password written inside an ordinary file, a file under a name of its owner's
+own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
+person. It is best moved out of the folder. To leave it there and out of search, add its name to the folder's
+`ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
+remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
 
 **How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
-`sensitive_file` for a whole name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+`sensitive_file` for a name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
 of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
 or 400 where it does not serve the extension at all.
 
-**An engine before `<version>`** judged a link by its own name, knew the whole names in small letters only, and
-read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
+**An engine before `<version>`** judged a link by its own name, knew
+fewer names and those in small letters only, and read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
 takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
 folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
 and password files, and in `secrets_removed` those whose text the scope had held and holds no more. When

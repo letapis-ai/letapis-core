@@ -19,7 +19,8 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
    ```bash
    find . \( -type l -o -iname '.env*' -o -iname 'credentials*' -o -iname '*secret*' -o -iname 'id_*' \
      -o -name '.pem' -o -name '.key' -o -name '.credentials' -o -name '*.env' -o -name '*.p8' \
-     -o -name '.pgpass' -o -name '.htpasswd' \) \
+     -o -name '.pgpass' -o -name '.htpasswd' -o -name '*.tfvars' -o -name '*.ovpn' -o -name 'kubeconfig*' \
+     -o -name '.git-credentials' -o -name '.my.cnf' -o -iname 'service*account*.json' \) \
      -not -path '*/node_modules/*' -not -path '*/.git/*' -exec ls -ld {} +
    ```
 
@@ -27,19 +28,21 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
    - a link (`->` in the list) that leads to a key or a file of passwords, directly or through another link;
    - a known name with capital letters in it: `.ENV`, `Credentials`, `Secrets.yaml`. The same names in small letters were refused already;
    - a file called just `.pem`, `.key`, `.secret` or `.credentials`, with nothing before the dot;
-   - names the engine does not know, such as `.env.prod`, `credentials.json`, `.pgpass` or `server.p8`. This version reads them too, see below.
+   - a usual name that version did not know: `.env.prod`, `prod.env`, `credentials.json`, `.pgpass`, `server.p8`, `id_ed25519_work`, or a copy such as `id_rsa.old`.
 3. **Change the keys and passwords in the files you found.**
 4. **Open your `config.yaml` and look at `reading.parsers`.** If it has `".key": extract`, remove that and restart the engine: with it, every `.key` file in your folders goes to the extractor, private keys included. If the extractor runs on another machine, change those keys.
 
    **You had that line once and have already removed it?** The keys went out while it stood there, so change them too if the extractor is on another machine.
 
-**The engine refuses an exact list of names, and some common ones are not on it.** It reads `.env.prod`, `credentials.json`, `.pgpass` and `*.p8` as text, and the update does not change that. The best place for such files is outside the watched folders. If they have to stay, add their names to `indexing.exclude_patterns` in `config.yaml`, restart the engine and ask your assistant to run `cleanup_orphaned_files`. The whole list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
+**The engine goes by names, so keep passwords out of files with ordinary ones.** It now knows the usual names of keys and password files and refuses files with those names; the list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses). A password in `notes.txt` or `config.yaml` is still read as text. The best place for such a file is outside the watched folders. If it has to stay, add its name to `indexing.exclude_patterns` in `config.yaml`, restart the engine and ask your assistant to run `cleanup_orphaned_files`.
 
-**Excluding a file takes it out of search only.** `fetch_file` still gives an excluded `credentials.json` to whoever asks for its exact path. Only moving it out of the watched folder prevents that.
+**Excluding a file takes it out of search only.** `fetch_file` still gives an excluded `config.yaml` to whoever asks for its exact path. Only moving it out of the watched folder prevents that.
 
 **Research scopes are cleaned separately.** A scope is what `deep_index` builds when an assistant studies a book or a folder in depth. If you never asked for that, skip this. `list_research_graphs` shows the scopes and the `source_path` each was built from. If a scope covers a file you found in step 2, run `deep_index` again on the folder where that file or link lies, with the same `scope_id`. The answer says in `secrets_removed` how many such texts it took out.
 
-### Links and unusual spellings no longer hide a key
+### More keys and password files are recognised
+
+The engine refuses `.env` with any ending, every `*.env`, `credentials` and `secrets` with the extension of a data file, private SSH keys under any suffix, and the password files of common tools. Documents, code and templates with similar names, `credentials.md` or `.env.template`, are read as before. A `*.env` file with plain settings is refused too; if you need one in search, keep a copy under another name.
 
 A link is now judged by every name it leads through. Other links are read as before.
 
