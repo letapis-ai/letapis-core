@@ -79,7 +79,7 @@ A table or an export with more than a million characters of text could keep the 
 
 **It starts over when the engine restarts.** If you switch the computer off every evening and the file needs longer than a day, it is never finished. Ask your assistant to call `list_folders`: `heavy_files` names the file and says in `about` how long it still needs. Leave the computer on until it is done, or exclude the file: the same entry of `heavy_files` has the ready call for that, under `exclude`.
 
-The limit is `indexing.heavy_file_chars`; 0 turns this off. `skip_reasons` counts such files as `queued_as_heavy`.
+The limit is `indexing.heavy_file_chars`; 0 turns this off. `skip_reasons` counts such files as `queued_as_heavy`. While one waits or is computed, `list_operations` shows it with `detail.trigger` `heavy`. `cancel_operation` stops it, but what was computed is lost, and the file comes back with the next pass over the folder; to keep it out, exclude it.
 
 ### A shortened file leaves nothing behind in a research scope
 

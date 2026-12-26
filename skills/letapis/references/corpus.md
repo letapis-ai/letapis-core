@@ -376,6 +376,10 @@ search. `heavy_files` in `list_folders`, `get_indexing_progress` and `get_operat
 `chunks`, `state`, `about` with the time it still needs, and in `exclude` the `update_folder` call that leaves it
 out. If `then` is present, the file is already in search, and excluding it takes `cleanup_orphaned_files` as well.
 
+In `list_operations` the file is an operation of its own, with `detail.trigger` `heavy` and its name in
+`detail.file`, so `active: true` answers truly whether anything is running. `cancel_operation` stops it: what was
+computed is lost, and the file comes back with the next pass or change. To keep it out, use `exclude`.
+
 A restart of the engine starts such a file over; until it is done, search answers from its former version. Look
 at `heavy_files` before you restart. If the person switches the computer off every day and `about` says longer
 than that, tell them: the file will never be finished. Offer to leave the machine on, or to exclude the file when
