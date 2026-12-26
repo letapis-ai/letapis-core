@@ -20,7 +20,8 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
    find . \( -type l -o -iname '.env*' -o -iname 'credentials*' -o -iname '*secret*' -o -iname 'id_*' \
      -o -name '.pem' -o -name '.key' -o -name '.credentials' -o -name '*.env' -o -name '*.p8' \
      -o -name '.pgpass' -o -name '.htpasswd' -o -name '*.tfvars' -o -name '*.ovpn' -o -name 'kubeconfig*' \
-     -o -name '.git-credentials' -o -name '.my.cnf' -o -iname 'service*account*.json' \) \
+     -o -name '.git-credentials' -o -name '.my.cnf' -o -iname 'service*account*.json' \
+     -o -iname 'password*' -o -iname '.password*' \) \
      -not -path '*/node_modules/*' -not -path '*/.git/*' -exec ls -ld {} +
    ```
 
@@ -28,7 +29,7 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
    - a link (`->` in the list) that leads to a key or a file of passwords, directly or through another link;
    - a known name with capital letters in it: `.ENV`, `Credentials`, `Secrets.yaml`. The same names in small letters were refused already;
    - a file called just `.pem`, `.key`, `.secret` or `.credentials`, with nothing before the dot;
-   - a usual name that version did not know: `.env.prod`, `prod.env`, `credentials.json`, `.pgpass`, `server.p8`, `id_ed25519_work`, or a copy such as `id_rsa.old`.
+   - a usual name that version did not know: `.env.prod`, `prod.env`, `credentials.json`, `password.json`, `.pgpass`, `server.p8`, `id_ed25519_work`, or a copy such as `id_rsa.old`.
 3. **Change the keys and passwords in the files you found.**
 4. **Open your `config.yaml` and look at `reading.parsers`.** If it has `".key": extract`, remove that and restart the engine: with it, every `.key` file in your folders goes to the extractor, private keys included. If the extractor runs on another machine, change those keys.
 
@@ -42,7 +43,11 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
 
 ### More keys and password files are recognised
 
-The engine refuses `.env` with any ending, every `*.env`, `credentials` and `secrets` with the extension of a data file, private SSH keys under any suffix, and the password files of common tools. Documents, code and templates with similar names, `credentials.md` or `.env.template`, are read as before. A `*.env` file with plain settings is refused too; if you need one in search, keep a copy under another name.
+The engine refuses `.env` with any ending, every `*.env`, `credentials`, `secrets` and `passwords` with the extension of a data file, private SSH keys under any suffix, and the password files of common tools. Documents and code with similar names, such as `credentials.md`, are read as before.
+
+**Some files with nothing secret in them leave the search too.** The engine cannot tell them by the name: every `*.tfvars`, `kubeconfig`, a `*.env` with plain settings, a `password.json` from test data. No setting brings them back. If you need one in search, rename it, or keep a copy under another name.
+
+**Templates are read, `.env.example` among them.** It used to be refused, while `.env.sample` and `.env.template` were read. If real passwords stand in a `.env.example` of yours, move them out before you update.
 
 A link is now judged by every name it leads through. Other links are read as before.
 

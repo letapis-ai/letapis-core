@@ -274,11 +274,11 @@ letters of any case; what a file holds is not looked at, except in a `.key` file
 the same extension.
 
 - **Settings with passwords:** `.env`, `.env.` with any ending, `.env-…`, `.env_…`, every `*.env`, `.envrc`.
-- **`credentials`, `credential`, `secrets`, `secret`**, with or without a dot in front, with the extension
+- **`credentials`, `credential`, `secrets`, `secret`, `passwords`, `password`**, with or without a dot in front, with the extension
   `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.xml`, `.csv`, `.txt` or `.properties`; also
-  `credentials` and `.secrets` alone, `client_secret*.json`, `service-account*.json`, `service_account*.json`,
+  `credentials`, `secrets` and `.secrets` alone, `client_secret*.json`, `service-account*.json`, `service_account*.json`,
   `application_default_credentials.json`, `credentials.tfrc.json`, `http-client.private.env.json`,
-  `*.secret.exs`, `secret_token.rb`, `passwords.txt`, `passwords.csv`.
+  `*.secret.exs`, `secret_token.rb`.
 - **Files of tools:** `.npmrc`, `.yarnrc`, `.pypirc`, `.netrc`, `_netrc`, `.pgpass`, `pgpass`, `pgpass.conf`,
   `.htpasswd`, `htpasswd`, `.git-credentials`, `.my.cnf`, `.mylogin.cnf`, `.s3cfg`, `.boto`, `.dockercfg`,
   `.dockerconfigjson`, `.vault-token`, `kubeconfig`, `kubeconfig.yaml`, `kubeconfig.yml`, `sftp-config.json`,
@@ -289,11 +289,15 @@ the same extension.
 - **A copy** of any of these: `id_rsa.old`, `credentials.json.bak`, `secrets.yaml~`.
 - **A link** when any name it leads through is one of these. Other links are read.
 
-**Read as before:** prose, code and pictures with such a name, `credentials.md` or `secrets.test.ts`, and
-templates, with `example`, `sample`, `template` or `dist` in the name. `.env.example` alone is refused.
+**Read all the same:** prose, code and pictures with such a name, `credentials.md` or `secrets.test.ts`, and
+templates, with `example`, `sample`, `template` or `dist` in the name, `.env.example` among them.
 
-**What the engine cannot know:** a password written inside an ordinary file, a file under a name of its owner's
-own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
+**No setting gives a refused name back.** A `*.tfvars`, a `kubeconfig` or a `*.env` with nothing secret in it
+is found only under another name: rename it, or keep a copy.
+
+**What the engine cannot know:** a password written inside an ordinary file; `settings.xml` of Maven,
+`gradle.properties`, `config.json` of Docker, `hosts.yml` of the GitHub CLI, which may hold a password or a token
+and are called like files that hold none; a file under a name of its owner's own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
 person. It is best moved out of the folder. To leave it there and out of search, add its name to the folder's
 `ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
 remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
