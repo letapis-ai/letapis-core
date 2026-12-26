@@ -350,6 +350,18 @@ say so: `waiting_for_embedder` when the calls stand in line for the model, `embe
 one. The counts beside the word in `get_indexing_progress` may be of the folder's previous run; the run itself
 is in `list_operations`. `last_run` comes only when `list_folders` is asked with `folder` or `full=true`.
 
+**A very large file is embedded apart, and the rest do not wait for it.** A file with more than a million
+characters of text (`indexing.heavy_file_chars`) goes into a line of its own, one at a time. The pass counts it
+in `skip_reasons` as `queued_as_heavy` and ends without it, so `done: true` does not mean that this file is in
+search. `heavy_files` in `list_folders`, `get_indexing_progress` and `get_operation` names it: `text_mb`,
+`chunks`, `state`, `about` with the time it still needs, and in `exclude` the `update_folder` call that leaves it
+out. If `then` is present, the file is already in search, and excluding it takes `cleanup_orphaned_files` as well.
+
+A restart of the engine starts such a file over; until it is done, search answers from its former version. Look
+at `heavy_files` before you restart. If the person switches the computer off every day and `about` says longer
+than that, tell them: the file will never be finished. Offer to leave the machine on, or to exclude the file when
+it is an export or a log.
+
 **A call that returned is not a job that finished.** Treating the return value as completion is how
 a search gets run against a half-built index and comes back thin — which looks exactly like "there
 is little about this here". `get_operation` carries the final `result` once `done` is true, and

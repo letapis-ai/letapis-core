@@ -110,6 +110,8 @@ indexing:
   #                             # refused with `Parse timeout`; tried three times on the same content. A limit for a handler that never returns
   # cut_queue_s: 300            # [default] seconds the cut of ONE file may wait for a free thread of the cut pool before it is refused
   #                             # with `Parse queue timeout`
+  # heavy_file_chars: 1048576   # [default] a file with more text than this many characters is embedded apart, one such file at a time,
+  #                             # so the others do not wait behind it; 0 = no file is set apart
   # cut_threads:                # [default] unset = index_max_files plus 6; threads of the pool that cuts files
   exclude_patterns:             # what never earns a place in the index, on top of a
                                 # watched folder's own exclusions
