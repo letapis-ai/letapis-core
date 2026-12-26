@@ -14,22 +14,24 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
 **Update, then check whether the earlier version had read any of your keys or passwords.** It could take some of them for ordinary text. Such a text stood in the index, was sent to the embedding model, and could turn up in what your assistant found. The update takes it out of search. The key or the password itself you have to change.
 
 1. **Update the engine**: press **Update** in the panel. When the engine starts again, it goes through every watched folder by itself and removes what it no longer accepts.
-2. **Look for files that could have been read.** On macOS or Linux, run this in each watched folder:
+2. **Look for files that could have been read.** On macOS or Linux, run this in each watched folder (your assistant names them with `list_folders`):
 
    ```bash
-   find . \( -type l -o -iname '.env*' -o -iname 'credentials*' -o -iname 'secrets*' -o -iname 'id_*' \
-     -o -name '.pem' -o -name '.key' -o -name '.secret' -o -name '.credentials' \) \
+   find . \( -type l -o -iname '.env*' -o -iname 'credentials*' -o -iname '*secret*' -o -iname 'id_*' \
+     -o -name '.pem' -o -name '.key' -o -name '.credentials' -o -name '*.env' -o -name '*.p8' \
+     -o -name '.pgpass' -o -name '.htpasswd' \) \
      -not -path '*/node_modules/*' -not -path '*/.git/*' -exec ls -ld {} +
    ```
 
-   The earlier version read three kinds of them:
+   The earlier version read four kinds of them:
    - a link (`->` in the list) that leads to a key or a file of passwords, directly or through another link;
    - a known name in other letters: `.ENV`, `Credentials`, `Secrets.yaml`. The same names in small letters were refused already;
-   - a file called just `.pem`, `.key`, `.secret` or `.credentials`, with nothing before the dot.
+   - a file called just `.pem`, `.key`, `.secret` or `.credentials`, with nothing before the dot;
+   - names the engine does not know, such as `.env.prod`, `credentials.json`, `.pgpass` or `server.p8`. This version reads them too, see below.
 3. **Change the keys and passwords in the files you found.**
 4. **Open your `config.yaml` and look at `reading.parsers`.** If it has `".key": extract`, remove that and restart the engine: with it, every `.key` file in your folders goes to the extractor, private keys included. If the extractor runs on another machine, change those keys. Do the same if you had the line earlier and removed it.
 
-**The engine refuses an exact list of names, and some common ones are not on it.** It reads `.env.prod`, `credentials.json`, `.pgpass` and `*.p8` as text. The best place for such files is outside the watched folders. If they have to stay, add their names to `indexing.exclude_patterns` in `config.yaml`, restart the engine and ask your assistant to run `cleanup_orphaned_files`. They are then gone from search, but `fetch_file` still gives them to whoever asks for the exact path. The whole list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
+**The engine refuses an exact list of names, and some common ones are not on it.** It reads `.env.prod`, `credentials.json`, `.pgpass` and `*.p8` as text, and the update does not change that. The best place for such files is outside the watched folders. If they have to stay, add their names to `indexing.exclude_patterns` in `config.yaml`, restart the engine and ask your assistant to run `cleanup_orphaned_files`. They are then gone from search, but `fetch_file` still gives some of them, `credentials.json` for one, to whoever asks for the exact path. The whole list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
 
 **Research scopes are cleaned separately.** A scope is what `deep_index` builds when an assistant studies a book or a folder in depth. If you never asked for that, skip this. `list_research_graphs` shows the scopes and the `source_path` each was built from. If a scope covers a file you found in step 2, run `deep_index` again with the same path and the same `scope_id`. That does not help when the link is now listed in the folder's `.gitignore`, or when the scope was built from the link itself: delete the scope with `delete_research_graph` and build it anew.
 
