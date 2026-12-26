@@ -296,10 +296,11 @@ or 400 where it does not serve the extension at all.
 
 **An engine before `<version>`** judged a link by its own name, knew the whole names in small letters only, and
 read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
-takes such texts out of search. A research scope keeps them until `deep_index` runs again on the same path with
-the same `scope_id`. If the link has since been listed in the folder's `.gitignore`, or the scope was built from
-the link itself, the text stays even then: delete the scope with `delete_research_graph` and build it anew. A
-key or a password that was read has to be changed.
+takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
+folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
+and password files, and in `secrets_removed` those whose text the scope had held and holds no more. When
+`secrets_removed` is not zero, tell the person: that text could be found by search, so the key or the password
+has to be changed.
 
 ### Documents the engine does not read itself
 
