@@ -94,7 +94,9 @@ FETCH_FILE_TOOL = types.Tool(
     name="fetch_file",
     description="""Fetch file from letapis-core and cache locally.
 
-Use when Read tool fails on a path from search results.
+Use when Read tool fails on a path from search results. The engine has a list of names of keys and
+password files, such as `.env` or `id_rsa`. It refuses those, and links that lead to them: that is
+not a fault of the call.
 
 Args:
     path: Remote file path
