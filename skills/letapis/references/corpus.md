@@ -310,7 +310,9 @@ folder where the file or the link lies. Its answer counts in `secrets_refused` t
 and password files, and in `secrets_removed` those whose text the scope had held and holds no more;
 `secrets_removed_from` lists the names it was held under. A link listed in `.gitignore` is passed by when the
 folder is walked, so name the link itself. `files_unchecked` counts files the disk did not let the engine look
-at, and `unchecked_paths` names the first of them: their text stays, so run again once they can be read. When
+at, and `unchecked_paths` names the first of them: their text stays, so run again once they can be read.
+A link into a closed folder, or a folder whose names are listed and whose files cannot be opened, still ends the
+whole run with `Permission denied`: open the access or remove the link first. When
 `secrets_removed` is not zero, tell the person: that text could be found by search, so the key or the password
 has to be changed.
 
