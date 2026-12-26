@@ -69,7 +69,7 @@ The system can stop telling the engine about edits, and then saved files are mis
 
 A table or an export with more than a million characters of text could keep the whole folder waiting for hours. Such a file is now embedded apart, one at a time, and the other files are found meanwhile.
 
-**It starts over when the engine restarts.** If you switch the computer off every evening and the file needs longer than a day, it is never finished. Ask your assistant to call `list_folders`: `heavy_files` names the file and says in `about` how long it still needs. Leave the computer on until it is done, or exclude the file with the call given in `exclude`.
+**It starts over when the engine restarts.** If you switch the computer off every evening and the file needs longer than a day, it is never finished. Ask your assistant to call `list_folders`: `heavy_files` names the file and says in `about` how long it still needs. Leave the computer on until it is done, or exclude the file: the same entry of `heavy_files` has the ready call for that, under `exclude`.
 
 The limit is `indexing.heavy_file_chars`; 0 turns this off. `skip_reasons` counts such files as `queued_as_heavy`.
 
