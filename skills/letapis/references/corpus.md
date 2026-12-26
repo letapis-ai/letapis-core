@@ -297,7 +297,8 @@ is found only under another name: rename it, or keep a copy.
 
 **What the engine cannot know:** a password written inside an ordinary file; `settings.xml` of Maven,
 `gradle.properties`, `config.json` of Docker, `hosts.yml` of the GitHub CLI, which may hold a password or a token
-and are called like files that hold none; a file under a name of its owner's own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
+and are called like files that hold none; a name with a word put in, such as `secrets.prod.yaml` or
+`credentials-prod.json`; `vault_pass.txt` of Ansible; `token.json`; a file under a name of its owner's own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
 person. It is best moved out of the folder. To leave it there and out of search, add its name to the folder's
 `ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
 remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
