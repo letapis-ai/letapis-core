@@ -307,7 +307,10 @@ or 400 where it does not serve the extension at all.
 fewer names and those in small letters only, and read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
 takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
 folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
-and password files, and in `secrets_removed` those whose text the scope had held and holds no more. When
+and password files, and in `secrets_removed` those whose text the scope had held and holds no more;
+`secrets_removed_from` lists the names it was held under. A link listed in `.gitignore` is passed by when the
+folder is walked, so name the link itself. `files_unchecked` counts files the disk did not let the engine look
+at, and `unchecked_paths` names the first of them: their text stays, so run again once they can be read. When
 `secrets_removed` is not zero, tell the person: that text could be found by search, so the key or the password
 has to be changed.
 
