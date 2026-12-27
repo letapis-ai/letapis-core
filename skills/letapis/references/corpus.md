@@ -317,14 +317,16 @@ Its first pass takes them out of search; a research scope keeps them until `deep
 `.mcp.json` and `mcp.json`, `.claude/settings*.json` and `.claude.json`, `claude_desktop_config.json`,
 `opencode.json`, `.vscode`, `.zed`, `.gemini` and `.qwen` `settings.json`, `.continue/config.*`, `.aider.conf.yml`,
 and the like. A secret written out under its key, on a command line, in an `Authorization` header or inside an
-address takes the whole file; a reference to a variable, an empty value or a sample does not. Such a file that does
-not parse is not read either. The reason is `secret_in_settings:<key>`, never the value. Refused by name:
+address takes the whole file, and so does a value in the shape a service issues (`sk-…`, `ghp_…`, `AIza…`, a JSON
+web token, the address of a Slack hook or a Telegram bot) under any key. A reference to a variable, an empty value
+or a sample does not. The reason is `secret_in_settings:<key>`, never the value. Such a file that does not parse is
+not read either: `unreadable_settings:<file name>`. Refused by name:
 the `auth.json` of Codex, OpenCode, Kilo and Pi, `goose/secrets.yaml`, the Gemini and Cline credential files,
 `.gitconfig` and shell history. A password copied into any other file is not recognised: tell the person when you
 meet one.
 
 **How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
-`sensitive_file` for a name, `secret_place` for a place, `secret_in_settings` for settings with a secret, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+`sensitive_file` for a name, `secret_place` for a place, `secret_in_settings` for settings with a secret, `unreadable_settings` for settings that do not parse, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
 of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
 or 400 where it does not serve the extension at all.
 
