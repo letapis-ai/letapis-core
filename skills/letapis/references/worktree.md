@@ -120,7 +120,8 @@ repositories included. Plausible again, and about something other than your tree
 Every call names the copy for itself. Revealing is not remembered and is not shared.
 
 Under `visibility` the answer says what it did, and each key answers one question:
-`applied` — whether anything was kept out at all; `revealed` — what you asked for;
+`applied` — whether anything was kept out at all, or `null` when the engine could not tell which folders are
+hidden (`undetermined` says why); `revealed` — what you asked for;
 `hidden_folders` — hidden folders kept out of this answer; `superseded_by_reveal` — the trunk
 your copy stood in for, present only when a substitution actually happened.
 
@@ -128,6 +129,9 @@ The last two are apart because you act on them differently. A folder in `hidden_
 opened by naming it in `reveal`. A tree in `superseded_by_reveal` was never closed to you: it
 left because this very call asked for its copy instead, and it comes back the moment you stop
 revealing.
+
+`read_stopped` appears when records kept out of the answer filled the longest read before `limit` was reached:
+narrow the request, or name the hidden folder in `reveal`.
 
 ## What an unregistered copy gets
 

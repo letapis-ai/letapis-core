@@ -9,6 +9,78 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.NEXT
+
+Update with the **Update** button in the panel. No reindex and no config change are needed. Two things may need your attention.
+
+### 1. Keys and tokens kept in service folders: check them and change them
+
+**Who this is about.** Anyone whose watched folder holds `.git`, `.ssh`, `.aws`, `.gnupg`, `.kube` or a tool's token file, at any depth, or holds a link into one. A watched home folder or a dotfiles repository is the usual case.
+
+The earlier version read these files into search and sent their text to the embedding model. It skipped what lay inside `.git`, unless a link led there. `fetch_file` handed any of them, `.git/config` included, to whoever asked for the path.
+
+**How to check.** On macOS or Linux, run this in each watched folder (your assistant names them with `list_folders`):
+
+```bash
+find . \( -ipath '*/.ssh/*' -o -ipath '*/.aws/*' -o -ipath '*/.gnupg/*' -o -ipath '*/.kube/*' \
+  -o -ipath '*/.docker/config.json*' -o -ipath '*/.config/gh/*' -o -ipath '*/.config/gcloud/*' \
+  -o -ipath '*/.config/hub' -o -ipath '*/.config/doctl/config.yaml*' -o -ipath '*/.config/rclone/rclone.conf*' \
+  -o -ipath '*/.azure/accessTokens.json*' -o -ipath '*/.azure/msal_token_cache.*' \
+  -o -ipath '*/.azure/service_principal_entries.json*' -o -ipath '*/.m2/settings*.xml*' \) -not -type d
+find . -type l -exec ls -l {} +
+find . \( -path '*/.git/*' -o -path '*.git/*' \) -name config -exec grep -lE '://[^/ ]+@' {} +
+```
+
+The first command lists the files. The second lists the links: look for one that leads into a folder above. The third lists git repositories whose remote address may carry a token.
+
+**What to do.**
+
+1. Update. The first pass of the new engine, which it makes when it starts, takes these files out of search.
+2. Change the keys and tokens in the files you found. A token in a remote address counts if anyone could ask your engine for that file.
+3. If you ran `deep_index` over such a place, run it again with the same `scope_id`: a research scope keeps its text until then.
+
+The engine now refuses these places whatever the file is called, and no setting opens them. To have a harmless file from one of them in search, keep a copy outside. The list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
+
+### 2. A misspelt or extra argument is refused: run your own scripts once
+
+**Who this is about.** Anyone with a script, a program or an automation that calls the engine's REST API, or passes fixed arguments to its tools.
+
+A call with an argument the tool does not have does nothing and names it.
+
+**How to check.** Run each script once and look for `"error": "unknown_argument"` in the answer, or `"error": "unknown_settings"` from `index_folder`, `update_folder`, `remove_folder` and `force_reindex`. The HTTP status is still 200, so a script that checks only the status will not notice.
+
+**What to do.** Remove the argument or fix its name. The answer lists what the tool reads in `known_arguments` or `known_settings`, and `unknown_argument` suggests the name you may have meant.
+
+### Memory keeps hidden folders to itself
+
+Memory tools, links between records and saved findings leave out what lies in a hidden folder and what you have forgotten. To work with a hidden folder, name it in `reveal`, which the memory tools now take too. A recall limited to dates gives the newest records of the period.
+
+### Search keeps what the reranker could not judge
+
+When the reranker fails on some results, they stay in the answer, after the ones it accepted, and `hint` says how many and why. Read them too: they have no `rerank_score` because nobody judged them.
+
+### A new memory record is compared with everything found
+
+`ena_add_episode` compares a new record with all the candidates of its search. If the reranker judged only some of them, the answer has `checked: false`. A record with a lesson can take a few seconds longer.
+
+### When the store does not answer, you get an error
+
+The engine does not take the silence for "no such record". A memory file the store did not take is written down by the engine and tried again every minute, across restarts too. If `ena_add_episode` answers that the file is written, do not call again.
+
+### A closed folder or a disconnected disk removes nothing
+
+Records of files the engine cannot reach stay, and the answer names the folders in `folders_unreachable`. Renaming a file only in letter case leaves no old copy behind.
+
+### Deleting files is lighter on a large corpus
+
+The cleanup that follows reads only the records of that folder, not the whole store.
+
+### The engine reads a document again when its extracted text is missing
+
+This covers the text the extractor lays beside a document, after a folder is deleted and restored or `.letapis` is cleaned.
+
+<!-- more entries to come -->
+
 ## 26.1226.1
 
 **Update, then check whether the earlier version had read any of your keys or passwords.** It could take some of them for ordinary text. Such a text stood in the index, was sent to the embedding model, and could turn up in what your assistant found. The update takes it out of search. The key or the password itself you have to change.

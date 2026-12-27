@@ -303,8 +303,18 @@ person. It is best moved out of the folder. To leave it there and out of search,
 `ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
 remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
 
+**Places of keys.** Some folders and files are refused whatever the file in them is called, in letters of any
+case and at any depth: everything in `.git`, `.ssh`, `.aws`, `.gnupg` and `.kube`; `.docker/config.json`;
+`.config/gh`, `.config/gcloud`, `.config/hub`, `.config/doctl/config.yaml`, `.config/rclone/rclone.conf`;
+`.azure/accessTokens.json`, `.azure/msal_token_cache.*`, `.azure/service_principal_entries.json`;
+`.m2/settings.xml`, `.m2/settings-security.xml`; the `config` of a bare repository (`*.git/config`). A link that
+leads into one is refused too. No `!` rule in a folder opens them. `index_folder` of a folder inside such a place
+answers `folder_of_secrets` and names it. An earlier engine read these files into search, `.git` excepted unless a
+link led there, and handed all of them out by path: after the update tell the person to change the keys they hold.
+Its first pass takes them out of search; a research scope keeps them until `deep_index` runs again.
+
 **How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
-`sensitive_file` for a name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+`sensitive_file` for a name, `secret_place` for a place, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
 of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
 or 400 where it does not serve the extension at all.
 

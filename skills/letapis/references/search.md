@@ -224,6 +224,8 @@ embedder currently gets the order wrong.
 
 ### When the answer is shorter than `limit`
 
+Results the reranker gave no verdict on are not cut by score: nobody judged them.
+
 After reranking, the engine looks for the biggest drop in score and cuts the tail behind it, so an
 answer with a clear leader is short and one with several good rows keeps them. It never cuts to
 nothing, and it leaves the set whole when the reranker gave no scores or the biggest drop is small.

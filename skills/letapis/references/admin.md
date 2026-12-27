@@ -79,6 +79,9 @@ records it corrected in `folders_recounted`. It happens even when nothing was de
 the only way a folder whose data is already gone ever gets its count corrected. So a folder's
 number changing after a cleanup you ran for another reason is the repair, not a second fault.
 
+The cleanup the engine runs on its own after files are deleted reads only that folder and recounts nothing. Each
+sweep leaves `cleanup.started` and `cleanup.done` (`path`, `outcome`, `elapsed_s`) in the engine's journal.
+
 **None of these is a diagnostic step.** They are what you do *after* a diagnosis, with the
 agreement of whoever owns the corpus — a reindex started to see whether it helps is a reindex
 started without knowing what was wrong. If the answer to "why is this happening" is not yet in

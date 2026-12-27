@@ -213,3 +213,6 @@ The stack the loop stood in is in the engine's own journal, `<data_dir>/logs/eng
 there, one file a day, and keeps `server.log_rotation_backup_count` days (7 by default).
 The counters start from zero when the engine starts.
 
+The same watch writes `loop.gc_pause` to the journal (`generation`, `took_s`) when a garbage collection takes
+longer than 0.5 s.
+

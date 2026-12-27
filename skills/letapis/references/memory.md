@@ -124,7 +124,7 @@ Three keys under `memory.ena` in the engine's configuration file shape that step
 
 | Key | Default | What it changes |
 |---|---|---|
-| `rerank_candidates` | `20` | how many rows of the merged list the cross-encoder scores. Each row costs about a tenth of a second; the engine never scores fewer than the `limit` you asked for |
+| `rerank_candidates` | `20` | how many rows of the merged list a recall has the cross-encoder score (the check before a write scores them all). Each row costs about a tenth of a second; the engine never scores fewer than the `limit` you asked for |
 | `rerank_confident_threshold` | `0.5` | a match scoring at or above it counts as confident |
 | `rerank_uncertain_threshold` | `0.1` | a match scoring below it is rejected; between the two lines it is returned as uncertain, and an answer with no confident match carries `memory_barrier: uncertain` |
 
@@ -337,9 +337,17 @@ episode; nothing is written either time. A recall that matches a case answers wi
 itself, carrying `found_by_case`, when the lesson passes the same `projects` and date window.
 
 **`checked` says whether the comparison happened.** It is in the answer and in the record, and it
-is `false` when the reranker or the search did not answer; the record is then written anyway, with
-`check_reason`. A hygiene scan counts the records written `unchecked` or with `checked: false`, and
+is `false` when the reranker or the search did not answer, and when the reranker judged only some of the
+candidates; the record is then written anyway, with `check_reason`, which names the comparison that was not
+complete (`reranker_incomplete: record`, `lesson` or both). A hygiene scan counts the records written `unchecked` or with `checked: false`, and
 with `with_graph=True` it flags a lesson that has collected many cases ([hygiene](hygiene.md)).
+
+**Hidden folders.** Recall, the timeline, conflicts, the list of the forgotten and the other memory tools keep
+records of hidden folders out unless the call names the folder in `reveal`. When close records lie in such folders,
+`ena_add_episode` answers `similar_hidden`: at least how many.
+
+**When the store does not answer.** `ena_add_episode` may answer `status: error` with `file` and the words that
+the record's file is written. Do not call again: the engine finishes it by itself, after a restart too.
 
 Then, before you trust it as new, check whether it already exists:
 
