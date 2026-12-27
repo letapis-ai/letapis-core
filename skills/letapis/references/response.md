@@ -56,6 +56,33 @@ After a failure, nothing in the query brings the semantic half back: not rephras
 `min_similarity`. The cause is the service the hint names. Until it answers again, read every
 result as a text match.
 
+**The other half can fail too**, and then the answer came by meaning alone:
+
+```
+hint: Answered by meaning alone: the keyword search failed, so an exact word or name may be
+      missing here. Cause: <the store's error>
+```
+
+| The hint opens with | What to do |
+|---|---|
+| `Answered by meaning alone` | an exact word or name may be missing: ask again before concluding it is not there |
+| `The search by meaning found nothing and …` | this is not "no match": half of the search was lost. Ask again |
+| `No search path answered` | nothing was searched: ask again later and tell the person |
+
+An engine with embeddings switched off has the keyword search only. When that fails, the answer is
+`status: "error"`, with the cause in `message`.
+
+**A file in the place you searched is not indexed yet:**
+
+```
+hint: Not everything in this folder is indexed yet: list_folders without `folder` names the file;
+      ask the person whether it is needed.
+```
+
+The line comes only with a search narrowed by `folder` or `groups`. Do not read the absence of something
+there as an answer. `heavy_files` in `list_folders` names the file, says how long it still needs, and holds
+the call that leaves it out.
+
 ## An episode in a search result
 
 Ordinary search reaches episodes too, and such a row looks unlike the others: `type: "episode"`,
@@ -506,6 +533,10 @@ rewrites it from what the store actually holds, so a number that dropped between
 usually a repair rather than a loss. Read it as an order of magnitude, not as a contract: what a
 folder holds on disk, what its patterns admit, and what the engine could parse are three different
 counts, and only the last one is in here.
+
+**Zero files with `not_walked` beside them is not an empty folder.** Nobody has read it yet, and the field says
+why, or that the first walk is still going on. On a folder with files it means that this walk failed, so what is
+in the index may be out of date.
 
 **`index_reasons` says why the last pass cut what it cut.** It is a count per word of the verdict
 the scan reached about each file: `new`, `size_changed`, `hash_changed`, `no_embeddings`,

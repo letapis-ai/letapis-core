@@ -112,12 +112,13 @@ The operating system tells the engine about every edit. Once a minute the engine
 own and checks that the event arrives. When it does not, the engine opens a new subscription and walks the
 folders for what was missed. Wait, and do not restart or reindex: a missed edit is usually found within a few
 minutes. While the event service of the system does not answer, the folders are walked less and less often, down
-to once an hour, and edits are found with that delay.
+to once an hour, and edits are found with that delay. The engine keeps asking for a subscription all that time, and
+gets it within about five minutes after the system starts giving them again.
 
 | `state` | When |
 |---|---|
 | `ok` | events arrive, and no folder is owed a walk |
-| `degraded` | events do not arrive, or they do again and some folders are still to be walked. `note` says which of the two, and how many folders are waiting |
+| `degraded` | events do not arrive, for every folder or for some of them, or they do again and some folders are still to be walked. `note` says which of these it is, for how many folders, and the reason the system gave for refusing a subscription |
 | `unknown` | not checked yet, no folder is watched, the check cannot be made, or its file was written and the event did not come; `note` says why |
 
 | Field | What it is |

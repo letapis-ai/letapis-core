@@ -130,7 +130,7 @@ opened by naming it in `reveal`. A tree in `superseded_by_reveal` was never clos
 left because this very call asked for its copy instead, and it comes back the moment you stop
 revealing.
 
-`read_stopped` appears when records kept out of the answer filled the longest read before `limit` was reached:
+`read_stopped` appears when records kept out of the answer, or more chunks of the same files, filled the longest read before `limit` was reached:
 narrow the request, or name the hidden folder in `reveal`.
 
 ## What an unregistered copy gets

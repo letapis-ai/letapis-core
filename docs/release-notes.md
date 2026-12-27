@@ -98,6 +98,22 @@ The cleanup that follows reads only the records of that folder, not the whole st
 
 This covers the text the extractor lays beside a document, after a folder is deleted and restored or `.letapis` is cleaned.
 
+### Search says when half of it failed
+
+Search looks by meaning and by words. When the search by words fails, `hint` opens with `Answered by meaning alone` and gives the cause. An exact name may be missing from such an answer, so ask again before concluding it is not there.
+
+When words alone answer, each file stands in the answer once, and `limit` counts files.
+
+A search narrowed to a folder or a group says in `hint` when a file there is still being indexed. What each line means is in [response.md](../skills/letapis/references/response.md#hint--read-this-before-the-results).
+
+### Deleting many notes does not hold up other edits
+
+Edits to other files are found right away, also after you delete a whole folder of notes. What memory kept from the deleted notes leaves it a few seconds later. Put a note back, and it is in memory again; what you have forgotten stays forgotten.
+
+### A folder you add is read even when the system sends no file events
+
+The engine reads the folder, keeps asking the system for its events, and until they come looks through the folder for edits now and then. While a folder has not been read yet, `list_folders` shows `not_walked` with the reason: zero files there does not mean it is empty. `file_events` in `/api/v1/health` says how many folders get no events: [health.md](health.md#the-file_events-row).
+
 <!-- more entries to come -->
 
 ## 26.1226.1

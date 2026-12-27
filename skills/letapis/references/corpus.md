@@ -29,6 +29,7 @@ makes that decision easy.
 |---|---|
 | `active` | a watch can be listed and switched off. An inactive folder answers nothing, and the row looks entirely normal |
 | `files_indexed` · `last_update` | how much is actually in there and when it was last touched. Zero files, or a date months old, is a diagnosis rather than a detail |
+| `not_walked` | there only while the first walk since the engine started has not gone through: the reason it failed, or how far it is. Zero files beside it say nothing of what the folder holds |
 | `ignore_patterns` | what was deliberately excluded **for this folder** — the single most common reason a file sits in a watched folder and never appears. It is one layer of several, and it is the only one you set here; see below |
 | `recursive` | whether the watch descends into subdirectories or holds only the top level. A false here explains a subtree that was never indexed and never reported missing |
 | `odoo_aware` | whether this folder is parsed with framework-specific extraction, which decides what the call graph can see in it |
