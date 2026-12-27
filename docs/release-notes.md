@@ -114,8 +114,6 @@ Edits to other files are found right away, also after you delete a whole folder 
 
 The engine reads the folder, keeps asking the system for its events, and until they come looks through the folder for edits now and then. While a folder has not been read yet, `list_folders` shows `not_walked` with the reason: zero files there does not mean it is empty. `file_events` in `/api/v1/health` says how many folders get no events: [health.md](health.md#the-file_events-row).
 
-<!-- more entries to come -->
-
 ## 26.1226.1
 
 **Update, then check whether the earlier version had read any of your keys or passwords.** It could take some of them for ordinary text. Such a text stood in the index, was sent to the embedding model, and could turn up in what your assistant found. The update takes it out of search. The key or the password itself you have to change.
