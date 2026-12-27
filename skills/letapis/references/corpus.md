@@ -319,7 +319,9 @@ Its first pass takes them out of search; a research scope keeps them until `deep
 `opencode.json`, `.vscode`, `.zed`, `.gemini` and `.qwen` `settings.json`, `.continue/config.*`, `.aider.conf.yml`,
 and the like. A secret written out under its key, on a command line, in an `Authorization` header or inside an
 address takes the whole file, and so does a value in the shape a service issues (`sk-…`, `ghp_…`, `AIza…`, a JSON
-web token, the address of a Slack hook or a Telegram bot) under any key. A reference to a variable, an empty value
+web token, the address of a Slack hook or a Telegram bot) under any key. The same names are judged inside a string:
+an address parameter, a header among the arguments, `name=value`. A secret written into the path of an address
+without a name, or given to a flag like `-p` or `-u`, is not recognised. A reference to a variable, an empty value
 or a sample does not. The reason is `secret_in_settings:<key>`, never the value. Such a file that does not parse is
 not read either: `unreadable_settings:<file name>`. Refused by name:
 the `auth.json` of Codex, OpenCode, Kilo and Pi, `goose/secrets.yaml`, the Gemini and Cline credential files,
