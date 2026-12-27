@@ -11,7 +11,7 @@ at the top of the kit, beside `run.sh`, and carry over what is new.
 
 ## 26.NEXT
 
-Update with the **Update** button in the panel. No reindex and no config change are needed. Two things may need your attention.
+Update with the **Update** button in the panel. No reindex and no config change are needed. Three things may need your attention.
 
 ### 1. Keys and tokens kept in service folders: check them and change them
 
@@ -41,7 +41,26 @@ The first command lists the files. The second lists the links: look for one that
 
 The engine now refuses these places whatever the file is called, and no setting opens them. To have a harmless file from one of them in search, keep a copy outside. The list is in [corpus.md](../skills/letapis/references/corpus.md#names-of-keys-and-passwords-the-engine-refuses).
 
-### 2. A misspelt or extra argument is refused: run your own scripts once
+### 2. Passwords written into the settings of your agents and editors
+
+**Who this is about.** Anyone who keeps a password or a token written out in `.codex/config.toml`, `.mcp.json`, `opencode.json`, `.claude/settings.json` or the like, inside a watched folder.
+
+The earlier version read these files into search, so an assistant could find the password there.
+
+**How to check.** In each watched folder, list the files that mention one. The command prints names only:
+
+```bash
+find . \( -name config.toml -path '*/.codex/*' -o -iname '*mcp*.json' -o -name 'opencode.json*' \
+  -o -path '*/.claude/settings*.json' -o -path '*/.vscode/settings.json' -o -path '*/.gemini/settings.json' \
+  -o -path '*/.continue/config.*' -o -name '.aider.conf.yml' \) -type f \
+  -exec grep -liE 'password|token|secret|api[_-]?key|authorization|://[^/ ]+:[^/ ]+@' {} +
+```
+
+**What to do.** Change the passwords you find written out, and put a reference to an environment variable in their place. After the update the engine does not read such a file, and its first pass takes its text out of search. A file that names variables is read as before. So is every other file: **a password copied into a note, a script or a document is not recognised.**
+
+The engine also leaves out, whatever they hold, the files programs write their logins into (`auth.json` of Codex and OpenCode and the like), `.gitconfig` and shell history files.
+
+### 3. A misspelt or extra argument is refused: run your own scripts once
 
 **Who this is about.** Anyone with a script, a program or an automation that calls the engine's REST API, or passes fixed arguments to its tools.
 
