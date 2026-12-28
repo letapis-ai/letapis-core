@@ -317,12 +317,18 @@ Its first pass takes them out of search; a research scope keeps them until `deep
 **Settings of agents and editors** are the one kind the engine judges by what they hold: `.codex/config.toml`,
 `.mcp.json` and `mcp.json`, `.claude/settings*.json` and `.claude.json`, `claude_desktop_config.json`,
 `opencode.json`, `.vscode`, `.zed`, `.gemini` and `.qwen` `settings.json`, `.continue/config.*`, `.aider.conf.yml`,
-and the like. A secret written out under its key, on a command line, in an `Authorization` header or inside an
-address takes the whole file, and so does a value in the shape a service issues (`sk-…`, `ghp_…`, `AIza…`, a JSON
-web token, the address of a Slack hook or a Telegram bot) under any key. The same names are judged inside a string:
-an address parameter, a header among the arguments, `name=value`. A secret written into the path of an address
-without a name, or given to a flag like `-p` or `-u`, is not recognised. A reference to a variable, an empty value
-or a sample does not. The reason is `secret_in_settings:<key>`, never the value. Such a file that does not parse is
+and the like, Codex profiles (`.codex/<name>.config.toml`) among them. A password written out under a field whose
+name says so, on a command line, in an `Authorization` header or inside an address takes the whole file, and so does
+a value in the shape a service issues (`sk-…`, `ghp_…`, `hf_…`, `gsk_…`, `npm_…`, `AKIA…`, `AIza…`, a JSON web token,
+a private key in PEM, the address of a Slack hook or a Telegram bot) under any field. Comments are read too, and so
+are a field written twice and a rule of permissions that stands as the name of a field. The name of a field is
+judged by its words: `ACCOUNT_PASSWORD` holds a password, `token_count`, `secretVersion` and `PASSWORD_FILE` do
+not. A number is a password only under the name of a password or of a key. The same names are judged inside a
+string: an address parameter, a header among the arguments, `name=value`. A secret written into the path of an
+address without a name, or given to a flag like `-p` or `-u`, is not recognised. A reference to a variable or to a
+password manager, an empty value or a sample does not take the file. The reason is `secret_in_settings:<what>`, where
+`<what>` is a word such as `password` or `api key` found in the name of the field, a usual field such as `args`, or
+`(key)`: nothing in it is copied from the file. Such a file that does not parse is
 not read either: `unreadable_settings:<file name>`. Refused by name:
 the `auth.json` of Codex, OpenCode, Kilo and Pi, `goose/secrets.yaml`, the Gemini and Cline credential files,
 `.gitconfig` and shell history. A password copied into any other file is not recognised: tell the person when you
