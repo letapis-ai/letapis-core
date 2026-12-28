@@ -9,7 +9,7 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
-## 26.NEXT
+## 26.1228.1
 
 Update with the **Update** button in the panel. No reindex and no config change are needed. Three things may need your attention.
 

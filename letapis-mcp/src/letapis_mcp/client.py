@@ -95,6 +95,10 @@ class ToolList:
                 return tool.get("inputSchema") or {}
         return {}
 
+    def unlisted(self, name: str) -> list[str]:
+        """Arguments the engine's tool `name` reads and leaves out of its schema."""
+        return next((t.get("unlisted_args") or [] for t in self.tools if t.get("name") == name), [])
+
     def is_fresh(self, ttl_seconds: float) -> bool:
         """Whether the list may still be served at `ttl_seconds` after it was loaded.
 

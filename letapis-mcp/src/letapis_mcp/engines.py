@@ -204,8 +204,8 @@ class Engines:
     ) -> dict[str, Any] | None:
         """Why `engine` cannot take this call; None when the call may be made.
 
-        The engine drops a parameter it does not know and answers as if it were never sent, so
-        the refusal has to be made here.
+        Only here is it known which other engine has the parameter, and an older engine drops
+        one it does not know and answers as if it were never sent.
         """
         if not self.several and PARAMETER not in arguments:
             return None
@@ -233,16 +233,17 @@ class Engines:
                 ),
             }
         said = []
-        for parameter in undeclared(held.schema(name), arguments):
+        for parameter in _unknown(held, name, arguments):
             having = [n for n, known in others.items()
-                      if parameter in (known.schema(name).get("properties") or {})]
+                      if parameter in (known.schema(name).get("properties") or {})
+                      or parameter in known.unlisted(name)]
             said.append(f"'{parameter}' (" + (f"only on: {', '.join(having)}" if having
                                               else "no connected engine knows it") + ")")
         return {
             "status": "unknown_parameter",
             "message": (
                 f"The engine {engine.name} does not know these parameters of '{name}': "
-                f"{'; '.join(said)}. It would have ignored them in silence, so nothing was "
+                f"{'; '.join(said)}. Nothing was "
                 f"asked. Drop them or name another engine in `{PARAMETER}`."
             ),
         }
@@ -418,8 +419,14 @@ def undeclared(schema: dict[str, Any], arguments: dict[str, Any]) -> list[str]:
     return [name for name in arguments if name not in properties]
 
 
+def _unknown(held: ToolList, name: str, arguments: dict[str, Any]) -> list[str]:
+    """Arguments the engine of the list `held` does not read in its tool `name`."""
+    unlisted = held.unlisted(name)
+    return [a for a in undeclared(held.schema(name), arguments) if a not in unlisted]
+
+
 def _fits(held: ToolList, name: str, arguments: dict[str, Any]) -> bool:
-    return name in held.routes and not undeclared(held.schema(name), arguments)
+    return name in held.routes and not _unknown(held, name, arguments)
 
 
 def merged_tools(lists: dict[str, ToolList | None], default: str) -> list[dict[str, Any]]:

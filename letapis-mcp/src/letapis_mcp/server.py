@@ -453,7 +453,7 @@ async def call_tool(
         # The probe asks the engine now and keeps nothing to age, so its own answer goes to
         # `after_answer` with `stale=None`: forget if the engine is down, announce if the set
         # it reported differs from what was shown.
-        result = await status_of(engines)
+        result = _said_of_arguments(await status_of(engines), arguments, engines.several)
     else:
         result = await _ask_named_engine(engines, name, arguments)
     # A call that asked for a task and started an engine operation answers with the
@@ -492,17 +492,41 @@ async def _ask_one(
     return engines.signed(engine, result)
 
 
+def unknown_to_the_proxy(tool: str, known: dict[str, Any], unknown: list[str]) -> dict[str, Any]:
+    """The refusal of a tool of the proxy's own to arguments it does not know."""
+    return {
+        "status": "unknown_parameter",
+        "message": (
+            f"{tool} does not know: {', '.join(unknown)}. It reads: {', '.join(known)}. "
+            "Nothing was done."
+        ),
+    }
+
+
+def _said_of_arguments(
+    status: dict[str, Any], arguments: dict[str, Any], several: bool
+) -> dict[str, Any]:
+    """`letapis_status` with a word on the arguments it was sent.
+
+    A head recovers by this tool, and no argument changes its answer, so it is never refused.
+    """
+    said = [status["message"]]
+    if several and PARAMETER in arguments:
+        said.append(f"This is about every engine, whichever `{PARAMETER}` names.")
+    if ignored := [a for a in arguments if not (several and a == PARAMETER)]:
+        said.append(f"letapis_status takes no arguments; ignored: {', '.join(ignored)}.")
+    return {**status, "message": " ".join(said)}
+
+
 async def _answer_of(
     engines: Engines, engine: Engine, name: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     if name == "fetch_file":
-        if not engines.several and PARAMETER in arguments:
+        unknown = undeclared(_fetch_file_schema(), arguments)
+        if unknown == [PARAMETER]:
             result = one_engine_only(name)
-        elif engines.several and (unknown := undeclared(_fetch_file_schema(), arguments)):
-            result = {
-                "status": "unknown_parameter",
-                "message": f"fetch_file does not know: {', '.join(unknown)}. Nothing was fetched.",
-            }
+        elif unknown:
+            result = unknown_to_the_proxy(name, fetch_file_tool().input_schema["properties"], unknown)
         else:
             result = await fetch_into_cache(engine.client, engine.paths, engine.url, arguments)
             await after_answer(engine, result, f"tools/call {name}", None)

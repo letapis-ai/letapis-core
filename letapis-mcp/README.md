@@ -384,7 +384,7 @@ engines:
 - The answer, and each search result in it, carries `engine`: the name of the engine it came from.
 - A tool or a parameter only some engines have is shown and says so (`Only on: global.`).
 - An unknown engine, or a parameter the named engine does not know, is refused in words and
-  nothing is asked: an engine ignores an unknown parameter in silence.
+  nothing is asked: an older engine ignores an unknown parameter in silence.
 - An engine that is down or slow does not hold the tool list of the others: the start and the
   list wait `patience_seconds` (2) for it, the default engine included, and then go without it. Its
   tools are announced once it answers.
@@ -400,8 +400,13 @@ engines:
   number goes to `default_engine`.
 - Downloads of each engine go to a directory of its own, `<cache_dir>/<engine>`.
 
+With any number of engines, `fetch_file` refuses an argument it does not know and names the ones
+it reads.
+
 With one engine, in either form of the file, there is no `engine` parameter and answers are
-the engine's own; a call that names `engine` is refused and nothing is asked. The start waits
+the engine's own; a call that names `engine` is refused and nothing is asked. Any other argument a tool does not
+know is refused by the engine itself; an engine of an earlier version ignores it, and nobody
+checks the name. The start waits
 `patience_seconds` for that engine too, and so do the tool list and `letapis_status`; over stdio,
 where the introduction is taken once, the start waits up to ten times as long, 20 s at most.
 
@@ -444,7 +449,8 @@ answer again once the engine does.
 
 A session started while letapis-core is down holds only `letapis_status` and `fetch_file`.
 Calling `letapis_status` asks the engine again: when it answers, its tools are announced and
-listed in that session; when it does not, the answer says why, as of that call.
+listed in that session; when it does not, the answer says why, as of that call. It takes no
+arguments: one it is sent is named in the answer and changes nothing.
 
 ### Path Handling
 
