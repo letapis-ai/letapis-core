@@ -45,7 +45,6 @@ one waiting to be written down.
 
 ```python
 mcp__<engine>__ena_get_context(query="work", date_from="2026-01-04", date_to="2026-01-10")
-mcp__<engine>__ena_get_context(query="work", session_id="…")   # one working session instead
 ```
 
 **The answer reports what the window did**, so there is nothing to infer. Alongside the episodes
@@ -153,6 +152,8 @@ mcp__<engine>__ena_correct_fact(
     reason     = "why — evidence, not 'updated'",
 )
 ```
+
+**A correction does not take over the projects of the old record.** Give them again in `context={"projects": ["…"]}`, or the new record is missing from every recall narrowed by `projects`, and the old one is hidden: the fact is lost to that project. `supersede=true` — the old one was true once; left out, it was wrong.
 
 It creates the new episode, forgets the old one, and links them, so the next session inherits
 what you learned instead of the claim you had to argue with.
@@ -268,8 +269,7 @@ and — the useful field — **`replaced_by`**:
 That is what answers "what did we used to think" and "why did this change" in one call: the
 forgotten claim, the reason, and the thing that replaced it.
 
-There is no undo through the tools. If something was forgotten by mistake, list the recent ones,
-identify it, and record the truth again deliberately.
+If something was forgotten by mistake, find it here and bring it back by its id with `ena_restore_fact`.
 
 ## Recording an episode
 
@@ -277,7 +277,8 @@ identify it, and record the truth again deliberately.
 added = mcp__<engine>__ena_add_episode(
     event      = "what happened, in a sentence or several",
     kind       = "decision",
-    provenance = "where this came from — verified in code, stated by a person, inferred",
+    provenance = "observed",     # one word of four: user_confirmed · observed · inferred · generated
+    context    = {"projects": ["<project>"]},
 )
 ```
 
@@ -287,10 +288,15 @@ session not to repeat goes under `lesson`, not under `insight`: a `lesson` recor
 is refused with `code: lesson_line_required` and nothing is written, and the door compares that line with the lessons memory holds (next
 section). `insight` stays for plain facts and understanding.
 
-**Record the provenance when you write the episode.** An audit later flags episodes that do not
-say where they came from, and that gap cannot be filled from memory once the session is over —
-whoever finds it has only the claim, with no way to weigh it. The call also takes `significance`
-and `confidence` when you have grounds to set them, and `context` for structured extras.
+**Name the provenance when you write the episode, by one of its four words.** `user_confirmed` — a
+person said so; `observed` — you saw it; `inferred` — it is your conclusion; `generated` — a program
+made it. Left out, it is `observed`, so a conclusion of your own has to be named `inferred`. How you
+know it — the file, the command, the person — goes into the text of the event: any other word in
+`provenance` is refused or read as `observed`. The call also takes `significance` and `confidence`
+when you have grounds to set them, and `context` for structured extras.
+
+**Name a document in the text of the event, not in `context.source_file`.** When the engine reads that document again, it lays the
+document's title over your words, and the record is no longer found by them.
 
 **Provenance can rise on a re-read and never falls.** An episode that came from a document has its
 provenance derived from what kind of document it is, and that derivation runs again every time the
@@ -377,8 +383,7 @@ with non-empty frontmatter produces an episode** — a general one if nothing mo
 
 **To opt one document out of a marked folder, put `episode: false` in its frontmatter.** The flag
 lives in the *file* and is re-read on every index, so it survives a full rebuild. It governs what
-happens next: the document stops producing an episode, and an episode it produced earlier stays
-as it is.
+happens next: the document has no episode from then on, and one it produced earlier is no longer recalled.
 
 **To withdraw the episode a document already produced, add `episode_retracted` to the same
 frontmatter:**
@@ -395,10 +400,7 @@ The record stops being recalled, and — because the retraction is part of the d
 withdrawn through a reindex and through a rebuild of the database from files. The reason is
 optional and is kept with the record.
 
-The two keys answer different questions and are usually written together: `episode_retracted`
-withdraws what exists, `episode: false` stops the next one from being made. Taking the retraction
-back out of the frontmatter brings the record back — the document decides, and it may change its
-mind.
+`episode: false` alone is enough for a document that should never be remembered. `episode_retracted` is for one that was a true record and is so no more: it keeps the reason, and the record stands in `ena_list_forgotten`. Taking either out of the frontmatter brings the record back — the document decides, and it may change its mind.
 
 ### An episode remembers which file it came from
 

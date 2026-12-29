@@ -250,8 +250,7 @@ itself indexed alongside several of its subdirectories will return hits from all
 `folder` value. That matters most in the negative: an empty result under a parent really does mean
 the area is empty, not that the children were excluded.
 
-**`types` separates kinds of node** — `file` for indexed content, `memory` for episodes. Use it
-when a query is pulling documents into a memory question or the reverse.
+**`types` separates kinds of node** — `file` for files, `file_chunk` for pieces of their text, `episode` for memory. Use it when a query is pulling documents into a memory question or the reverse.
 
 **`limit` defaults to the engine's `search.default_limit` (5 unless the configuration sets
 another number), and the default is invisible in the answer.** A result of that size is what the

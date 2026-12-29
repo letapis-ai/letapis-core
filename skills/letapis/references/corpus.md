@@ -27,7 +27,7 @@ makes that decision easy.
 
 | Field | What it tells you |
 |---|---|
-| `active` | a watch can be listed and switched off. An inactive folder answers nothing, and the row looks entirely normal |
+| `active` | whether edits in the folder are heard as they happen. `false` — the folder still answers, by what was read before, and may lag behind the disk |
 | `files_indexed` · `last_update` | how much is actually in there and when it was last touched. Zero files, or a date months old, is a diagnosis rather than a detail |
 | `not_walked` | there only while the first walk since the engine started has not gone through: the reason it failed, or how far it is. Zero files beside it say nothing of what the folder holds |
 | `ignore_patterns` | what was deliberately excluded **for this folder** — the single most common reason a file sits in a watched folder and never appears. It is one layer of several, and it is the only one you set here; see below |
@@ -372,8 +372,9 @@ separate program the engine is connected to with `reading.url` in its config. `/
   `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
   text, and its documents are counted in `out_of_reach`.
 - **`.letapis/` belongs to the engine.** Do not edit it: it is rewritten when the document changes and
-  removed when the document goes. A note of your own put there is not found by search. To keep it out of git, use `.git/info/exclude`; `deep_index` on a
-  folder follows that folder's `.gitignore` and would skip the texts.
+  removed when the document goes. A note of your own put there is not found by search. Git does not show it:
+  the engine lays a `.gitignore` of its own inside. Texts that were committed before go on showing until
+  `git rm -r --cached`.
 - **`extensions` goes by the document.** `extensions=["pdf"]` finds the words inside a PDF the extractor has
   read, and `["md"]` does not return them. Before 26.1225.1 it was the other way round: on an older engine
   leave the filter out, or narrow by `folder`.

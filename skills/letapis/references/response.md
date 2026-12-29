@@ -85,10 +85,7 @@ the call that leaves it out.
 
 ## An episode in a search result
 
-Ordinary search reaches episodes too, and such a row looks unlike the others: `type: "episode"`,
-a similarity, and none of the file fields — no path, no excerpt, no structural context. It is not
-malformed; it is a memory node surfacing in a corpus query. Read it as a pointer: the material is
-in memory, and [memory](memory.md) is where it is retrieved properly.
+Ordinary search reaches episodes too, and such a row looks unlike the others: `type: "episode"`, the text of the record in `chunk_text`, and none of the file fields — no path, no structural context. It is not malformed; it is a memory record surfacing in a corpus query. Take the record whole from [memory](memory.md) by its `id`.
 
 ## The scores — read the shape, not the first row
 
@@ -107,7 +104,7 @@ where the material lives. Synonym-hunting changes the wording, not the shape.
 | Field | Spread means |
 |---|---|
 | `rerank_score` | the only scale falling near zero; extremes informative, middle not |
-| `similarity` | value stays above ~0.5 even for an absent subject — its **presence** says more than its size |
+| `similarity` | a cosine; an absent subject can still show 0.3–0.5, so its **presence** says more than its size |
 | `relevance` | can be the separator when the cross-encoder is flat |
 | `rrf_score` | a function of POSITION — never read as quality |
 
@@ -483,7 +480,7 @@ is how a real one stops being read.
 
 An episode arrives with more than its text, and three of its fields are about the record rather
 than the subject: `t_valid` (the date it can be filtered by — **null means it cannot be**),
-`provenance` (observed, inferred, confirmed by a person) and `confidence`. They say how far to
+`provenance` (`user_confirmed`, `observed`, `inferred`, `generated`) and `confidence`. They say how far to
 trust the record once you have it; they do not decide where it stands in the list.
 
 Recall searches episodes by meaning and by words, and a cross-encoder orders what both found.
@@ -522,7 +519,7 @@ An answer carrying `uncertain` or `no_match` is telling you its own contents are
 ## What a folder listing tells you beyond paths
 
 `list_folders` is not only "is this indexed". Five of its fields answer questions you would
-otherwise guess at: `active` (a watch can be listed and switched off), `files_indexed` and
+otherwise guess at: `active` (whether edits in the folder are heard as they happen; `false` — it answers by what was read before), `files_indexed` and
 `last_update` (zero files or a date months old is a diagnosis), `ignore_patterns` (the most common
 reason a file in a watched folder never appears), `odoo_aware` (which extraction mode decides what
 the call graph can see), and `parser` (the reading the folder named for its files — for a C++
