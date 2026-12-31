@@ -27,6 +27,15 @@ _REFUSAL_CODE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 #: No answer, and the request never reached the engine: calling again cannot double anything.
 UNSENT = frozenset({"refused", "not_connected"})
 
+# The refusal is printed before the engine opens engine.log, so only the launch output has it.
+_REFUSED_ADVICE = (
+    "letapis-core may be stopped, or may have refused to start (no licence is one reason). "
+    "A refused start prints why into the output of the command that launched it, not into "
+    "engine.log: ask the user to read that output on the engine's machine (a default panel "
+    "install shows it under the Logs button of the letapis-core row; a container, under "
+    "`docker logs`), then start letapis-core."
+)
+
 
 @dataclass(frozen=True)
 class NoAnswer:
@@ -89,6 +98,13 @@ def outcome_of(error: BaseException) -> Outcome | None:
     return None
 
 
+def refused_advice(outcome: Outcome | None) -> str | None:
+    """What to tell the user when nothing listens at the address; None for any other silence."""
+    if isinstance(outcome, NoAnswer) and outcome.kind == "refused":
+        return _REFUSED_ADVICE
+    return None
+
+
 def engine_failure(
     outcome: Outcome, *, url: str, asked_for: str, may_still_run: bool = False
 ) -> dict[str, Any]:
@@ -111,15 +127,20 @@ def engine_failure(
                     "change, and decide from what you see."
                 ),
             }
+        advice = refused_advice(outcome)
+        tail = (
+            f"call again once it is up. {advice}"
+            if advice
+            else "call again in a moment, and if letapis-core stays silent, tell the user it "
+            "needs to be started or checked."
+        )
         return {
             "status": "unavailable",
             "reason": outcome.kind,
             "message": (
                 f"letapis-core at {url} gave no answer to the request for {asked_for} "
                 f"({_said(outcome)}). That is all this says — nothing about whether "
-                f"{asked_for} exists. Nothing was changed on the engine's side; call again "
-                "in a moment, and if letapis-core stays silent, tell the user it needs to "
-                "be started or checked."
+                f"{asked_for} exists. Nothing was changed on the engine's side; {tail}"
             ),
         }
     if isinstance(outcome, ErrorStatus):

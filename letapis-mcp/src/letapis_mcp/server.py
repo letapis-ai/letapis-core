@@ -27,6 +27,7 @@ from letapis_mcp.answers import (
     engine_failure,
     log_fields,
     outcome_of,
+    refused_advice,
 )
 from letapis_mcp.client import ToolList, letapisClient
 from letapis_mcp.config import Config
@@ -305,8 +306,12 @@ async def tool_surface(client: Any, url: str) -> list[types.Tool]:
                     f"Error: {failure[:500]}. "
                     "The letapis tools are not listed. "
                     "Call this tool to check again: once letapis-core answers, its "
-                    "tools are listed in this session. If it still does not answer, "
-                    "ask the user to check that letapis-core is running."
+                    "tools are listed in this session. "
+                    + (
+                        refused_advice(outcome)
+                        or "If it still does not answer, ask the user to check that "
+                        "letapis-core is running."
+                    )
                 ),
                 inputSchema={"type": "object", "properties": {}},
                 # Pinned unconditionally, and not via ALWAYS_LOADED: this tool
@@ -798,7 +803,7 @@ async def engine_status(client: Any, url: str, patience: float) -> dict[str, Any
         journal.record(
             url, "letapis_status", log_fields(outcome) if outcome else f"error={type(e).__name__}"
         )
-        return _core_unavailable_result(url, failure_words(e))
+        return _core_unavailable_result(url, failure_words(e), refused_advice(outcome))
     return {
         "status": "success",
         "message": (
@@ -808,13 +813,13 @@ async def engine_status(client: Any, url: str, patience: float) -> dict[str, Any
     }
 
 
-def _core_unavailable_result(url: str, reason: str) -> dict[str, Any]:
+def _core_unavailable_result(url: str, reason: str, advice: str | None) -> dict[str, Any]:
     """Success-shaped guidance for the expected 'letapis-core is down' state."""
     return {
         "status": "unavailable",
         "message": (
             f"letapis-core is not reachable at {url} ({reason[:500]}). "
-            "This is recoverable: ask the user to start letapis-core, then call "
+            f"This is recoverable: {advice or 'ask the user to start letapis-core.'} Then call "
             "letapis_status — once the engine answers, its tools are listed in this session."
         ),
     }
