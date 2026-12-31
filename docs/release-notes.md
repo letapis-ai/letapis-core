@@ -1,13 +1,8 @@
 # Release notes
 
-**Upgrading from a version earlier than 26.822.1: run `force_reindex` on every watched
-folder after installing.** A folder indexed by an older engine keeps answering from the old
-cut until you do. From 26.822.1 and later no reindex is needed.
+**After an update you run nothing by hand,** unless the section of that version says so. When folders have to be read again, the engine does it by itself.
 
-**Check your config against the one in the kit.** Keys get added and renamed between
-versions. A key the engine does not recognise is dropped without a word, so a setting that
-was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
-at the top of the kit, beside `run.sh`, and carry over what is new.
+**Settings.** Keys are added and retired between versions. At start the engine names in its log the keys of your `config.yaml` it did not take. The sample is [config.yaml](../config/default/letapis/config.yaml).
 
 ## 26.1231.2
 
