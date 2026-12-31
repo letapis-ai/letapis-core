@@ -9,6 +9,88 @@ versions. A key the engine does not recognise is dropped without a word, so a se
 was renamed simply stops having an effect. Diff your `config.yaml` against the one shipped
 at the top of the kit, beside `run.sh`, and carry over what is new.
 
+## 26.1231.2
+
+**The engine is rewritten from the ground up.** It is the same letapis-core: the same name, the same row in the panel, the same `config.yaml`, port, tools and licence. Your assistants' settings stay as they are. Inside, it is one small program written in Rust in place of a large bundle.
+
+Press **Update** in the panel. Before you do, look at the next section: Qdrant must be new enough. After it, update the MCP proxy too: `git pull` in its clone, or update the plugin. If one proxy serves all your sessions, restart it.
+
+### Before you update
+
+**Qdrant 1.21.0 or newer.** With an older one the engine does not start, and the panel brings the previous version back. See which one you have:
+
+```bash
+curl -s http://127.0.0.1:3131/api/v1/health | grep -o '"qdrant_version": *"[^"]*"'
+```
+
+To update it, follow [updating.md](updating.md). Do not skip minor versions.
+
+### What is new
+
+**Small and light**
+
+- The program takes 61 MB on the disk; the previous one took 258 MB.
+- It needs a fraction of the memory. On our server with 145 folders it holds under 0.5 GB while it reads them all; the previous one held 1.6 GB.
+- It starts in seconds, and answers other questions while it reads a large folder.
+
+**Search finds more**
+
+- **Ask about code in your own language.** Names and comments in code are English, so a question in another language often misses the file. `search` now takes the same question in English too, in `query_en`, and your assistant fills it in by itself. On 180 questions about code asked in Russian, the file needed was missing 19 times instead of 41.
+- **More of the right places.** The engine looks four times wider in the index before it chooses, so a good match is lost less often in a large one.
+- **Several places in one file.** A found file names up to two more places in it, with their lines and sections, in `also_at`.
+- **Fewer good files cut off.** The end of an answer is trimmed only when the best match is certain.
+- **It says what fills a folder.** Ask how far a folder is read, and the answer names the kinds of files and the files that take the most room in the index, so you see what to shut out.
+- **It says what it could not do.** A folder that is still being read, a part of the search that failed, a parameter that changed nothing, a folder that is not in the index: each is named in the answer.
+
+**Code is cut where it makes sense**
+
+- A comment above a function stays with that function, and a long function is cut between statements, not in the middle of one.
+- 26 kinds of code and markup are cut by their own structure, among them Python, JavaScript, TypeScript, Go, Java, PHP, Rust, Swift, C, C++, C#, Ruby, SQL, YAML and TOML.
+
+**Who calls this function**
+
+- `blast_radius` tells a call from a mere mention more strictly: a loop variable or a parameter of the same name is no longer listed as a reader.
+- It finds keys with a dot, a dash or non-Latin letters: names of settings, events and records in a registry.
+- It follows the links of Odoo, Spring, Magento, SAP Commerce and Tauri, where a method is called by its name in markup.
+
+**Documents and books**
+
+- PDF, Word and other documents are read by a separate program, [letapis-extract](https://github.com/letapis-ai/letapis-extract). It is optional: everything else works without it. If you want documents in search, install it, start it, and name it in `config.yaml`:
+
+  ```yaml
+  reading:
+    url: http://127.0.0.1:8100
+  ```
+
+- It reads PDF, Word, Excel, PowerPoint, old `.doc`, `.xls` and `.ppt`, LibreOffice, Apple Pages, Numbers and Keynote, EPUB, Kindle and DjVu.
+- In a book the answer names the chapter and, where it is known, the page.
+
+**Passwords stay out of search**
+
+- More ways to write a password into the settings of an agent are recognised, such as `sshpass`, `curl -u name:password` and `mysql -ppassword`.
+- A document whose name is only a word about passwords, `passwords.pdf` or `secrets.xlsx`, is not read.
+
+### What happens after you update
+
+- **Folders and their rules, what you have forgotten, your settings, memory and licence come over by themselves.** Settings that have no meaning any more are listed in the log at the first start.
+- **All folders are read again.** Vectors that were counted before are taken from the previous index, so your model counts only the rest. On a large set of folders it still takes hours. Search answers meanwhile, and names the folders that are not finished in `folders_partial`.
+- **PDF and Word files are found only with the extractor.** The previous version read the simple ones by itself. Without the extractor they are not in search; connect it at any time, and they come back by themselves.
+- **You need free disk space,** about as much as Qdrant takes now: the previous index stays, so that you can go back.
+
+### What is gone
+
+`deep_index` and the tools for research findings. A book stays in search as an ordinary file, with its chapters and pages. Research made before remains in the previous index.
+
+### Going back
+
+If the engine does not come up, the panel brings the previous version back. To go back later:
+
+```bash
+~/.local/letapis-core/letapis-current/Contents/MacOS/letapis update --rollback
+```
+
+Then press **Restart** in the panel. The previous index is as you left it; files changed since are read again.
+
 ## 26.1228.1
 
 Update with the **Update** button in the panel. No reindex and no config change are needed. Three things may need your attention.
