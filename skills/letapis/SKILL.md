@@ -15,13 +15,14 @@ an answer you did not expect.**
 | Your question | What answers it | Where it is written up |
 |---|---|---|
 | Where is this handled? What exists about X? | semantic search over the corpus | [search](references/search.md) |
+| Where is this in the code, when I ask in a language other than English? | semantic search with the same question in `query_en` too | [search](references/search.md) |
 | Who calls this symbol? What breaks if I change it? | structural lookup (`blast_radius`) | [search](references/search.md) |
 | Does this name exist anywhere at all? | structural lookup **and** a literal text match | [search](references/search.md) |
 | Every place, not the best one — how many are there? | an exhaustive pass, because a ranked list is truncated by construction | [search](references/search.md) |
-| Make sense of this book / paper / unfamiliar codebase | a research graph over the document | [research](references/research.md) |
+| Make sense of this book / paper / unfamiliar codebase | search narrowed to it by `folder` and `extensions`, and the text itself by `fetch_file` | [research](references/research.md) |
 | Was this decided before? What happened last time? | episodic memory (ENA) — **a date window only bites on episodes that carry a date; check it narrowed** | [memory](references/memory.md) |
 | Memory has grown large — what is worth keeping? | a read-only audit of the episodes | [hygiene](references/hygiene.md) |
-| The audit found something broken — how is it mended? | `letapis doctor`, a command of the engine | [hygiene](references/hygiene.md) |
+| The audit found something broken — how is it mended? | the engine mends what it can by itself; `memory_repair_carriers` names the files a person has to mend | [hygiene](references/hygiene.md) |
 | Should this folder be indexed? Should this doc stop appearing? | index and visibility management | [corpus](references/corpus.md) |
 | I work on a branch in a copy of the tree — how does the engine see mine and not everyone else's? | a hidden folder standing in for the trunk | [worktree](references/worktree.md) |
 | Search is coming back wrong or empty and I do not know why | diagnosis from inside the session | [admin](references/admin.md) |
@@ -136,7 +137,7 @@ them all.
 - **[references/admin.md](references/admin.md)** — when the engine misbehaves: what to read to
   find out why, and the short list of operations that change state rather than report on it.
 - **[references/research.md](references/research.md)** — turning a large unfamiliar document
-  into something you can work through: research graphs, incremental analysis, keeping findings.
+  into something you can work through: narrowing to it, asking in pieces, keeping what you found.
 - **[references/memory.md](references/memory.md)** — **ENA, the Episodic Narrative Architecture**:
   recalling decisions and events, correcting what turned out to be false, forgetting what stopped
   being relevant. **A date window can filter nothing while looking as though it did** — how to

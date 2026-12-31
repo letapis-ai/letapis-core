@@ -78,18 +78,15 @@ replaced, the panel starts it again and adds *the engine was put back and :3131 
 the engine itself:
 
 ```bash
-letapis update --list-versions        # what is in the two slots
 letapis update --rollback             # go back to the other slot
-letapis update --rollback 26.811.1      # the same, refusing unless that is what is there
+letapis update --rollback <version>   # the same, refusing unless that is what is there
 ```
 
-The engine keeps two slots, so you can go back one version. `--rollback X` refuses if the other slot
-does not hold X. Restart the row afterwards: the engine does not restart itself.
+The engine keeps two slots, so you can go back one version. `--rollback <version>` refuses if the other
+slot does not hold that version. Restart the row afterwards: the engine does not restart itself.
 
-
-
-**Clear `reading.url` before going back to a version earlier than 26.1224.1.** Those engines, with an
-extractor connected, can delete the repositories cloned through the engine, `~/.letapis/workspace`.
+**Clear `reading.url` before going back to a version earlier than 26.1224.1**: those engines, with an
+extractor connected, can delete the repositories you cloned through the engine.
 
 The **Update** button updates an installed engine. To install the first one, see
 [ONBOARDING.md § 6](../ONBOARDING.md#6-the-engine).
@@ -163,9 +160,14 @@ every data migration is applied. From 1.17 to 1.20 that is the latest 1.18 patch
 straight to the newest; for an intermediate step put that version in the address instead:
 `https://github.com/qdrant/qdrant/releases/download/v<version>/qdrant-aarch64-apple-darwin.tar.gz`.
 
-**Update to 1.21.** The engine keeps the field indexes of your collection on disk, which frees
-memory (from 3.8 GB to 2 GB on a collection of a million points); 1.21 reads them from disk quickly. On the way from an older version go through 1.20.4: install it,
-press Start, check that `/api/v1/health` names it, then do the same with 1.21.
+**The engine needs 1.21 or newer.** On an older one it does not start: it stops with `Qdrant did not open
+the storage of this version: Qdrant 1.21.0 or newer is needed, and the server is <your version>`. If you
+came here through the **Update** button, the panel puts the previous version back and it serves again.
+
+1.21 also keeps the field indexes of your collection on disk, which frees memory (from 3.8 GB to 2 GB on
+a collection of a million points). On the way from an older version go
+through 1.20.4: install it, start Qdrant, let the migration finish, and then do the same with 1.21. Update
+Qdrant first and the engine after it.
 
 Before the first step, copy `~/.letapis/qdrant/` elsewhere: you restore from that copy if a migration
 fails.
@@ -173,18 +175,16 @@ fails.
 **Do not unpack over the old binary.** macOS can kill a binary written over an existing file as soon as
 it starts (exit code 137). If the new version does not start, put `qdrant.old` back.
 
-**To see which Qdrant you have**, read the `storage` row of `dependencies` in `/api/v1/health` (the
-engine also writes it to its log at start):
+**To see which Qdrant you have**, ask Qdrant itself:
 
 ```bash
-curl -s 127.0.0.1:3131/api/v1/health
-# … "dependencies": { "storage": { "state": "ok", "note": null, "qdrant_version": "1.20.2",
-#     "qdrant_commit": "…", "transport": "grpc", "port": 6334 }, … }
+curl -s 127.0.0.1:6333/
 ```
 
-A Qdrant older than `1.21.0` draws a warning in the log and a sentence in `note`; the engine keeps
-running. `unknown` instead of a version means Qdrant did not answer within a couple of seconds of the
-engine's start. The minimum version is `qdrant.recommended_version` in the engine's configuration.
+Its `version` is the one you need.
+
+Once the engine is up, the same answer is in the `storage` row of `/api/v1/health`: `qdrant_version`,
+`transport` and `port`, beside `files` and `state`.
 
 **The models.** Download the newer weights under the names the cards expect, and restart the two
 rows. An embedder with a different vector width requires a reindex ([models.md](models.md)).

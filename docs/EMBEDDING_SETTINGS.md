@@ -74,11 +74,9 @@ Choose it by the server:
 
 - `dimensions`: the vector width; it must equal what the model produces. Changing it requires a full
   reindex.
-- `chunk_size`, `chunk_overlap`, `chars_per_token`: how text is cut. A change applies to files indexed
+- `chunk_size` and `chars_per_token`: how text is cut. A change applies to files indexed
   from then on; run `force_reindex` on a folder to apply it to files already indexed.
-- `timeout_seconds`, `sender_workers`, `call_batch_tokens`: pace only. Change them at any time.
-
-The engine no longer reads `delay_ms` and `idle_timeout_ms`; you can delete them.
+- `sender_workers`, `call_batch_tokens`, `query_deadline_s` and `bulk_deadline_s`: pace only. Change them at any time.
 
 ## Where the settings live
 

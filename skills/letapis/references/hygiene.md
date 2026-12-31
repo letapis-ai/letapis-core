@@ -14,24 +14,15 @@ steps that someone takes on purpose.
 - Someone asks in so many words: "check the memory", "what has piled up", "audit the episodes".
 - The corpus has grown past a couple of thousand episodes. There is no magic number — the point
   is that hand-knowledge of what is in there stops being reliable somewhere around that size.
-- Right after a large batch of file renames or a folder reorganisation **that the engine did not
-  watch happen** — one done while it was stopped, or outside the watched tree. Episodes remember
-  where they came from; a move seen live is reconciled by itself, and one made behind the engine's
-  back leaves the old address behind.
 
 ## How to run it
 
 ```python
-op = mcp__<engine>__ena_hygiene_scan()                          # the standard pass
-mcp__<engine>__get_operation(operation_id=op["operation_id"])   # report in result once done
-
-mcp__<engine>__ena_hygiene_scan(with_graph=True)           # also flags `isolated` and `repeated_lesson`; slower
+report = mcp__<engine>__ena_hygiene_scan()                # the report itself, at once
 mcp__<engine>__ena_hygiene_scan(stale_factor=2, cap=100)   # widen or narrow what counts
 ```
 
-**The scan runs in the background and the call does not return the report.** It hands back an
-`operation_id`; the report arrives in `result` once `get_operation` answers `done: true`.
-Reading the first answer as the result shows no findings, which looks exactly like clean memory.
+The report comes in the answer to the call. `act_on` stands first: the one sign that calls for something.
 
 `<engine>` is the server name from your own configuration — see [SKILL.md](../SKILL.md)
 § Addressing an engine. **Run this against the engine that holds your episodes**, which with
@@ -52,8 +43,9 @@ here is that the audit is two jobs.
 
 On the engine holding your work the flags below mean what they say. On a reference-only engine
 expect most of what surfaces to be generated noise, and the remedy is the folder flag — clearing
-`episodes` stops the source, which beats `episode: false` file by file in documents you do not
-control.
+`episodes` takes the records of that folder out of memory, and setting it again brings them back;
+the answer says so in `episodes_note`. That beats `episode: false` file by file in documents you do
+not control.
 
 `summary.scanned` tells you which of the two you are looking at.
 
@@ -63,34 +55,33 @@ control.
 The scan sorts candidates; it does not judge them. The right action differs per flag, and several
 are routinely misread as "delete this".
 
-Three of the flags are about the file an episode came from, and they are kept apart because they
-need opposite things done to them:
+Four of the flags are about a file, and none of them asks you to forget the record:
 
 | Flag | What it means | What it is usually worth |
 |---|---|---|
-| `stale_pointer` | the file is alive, the episode points at where it used to be | the pointer is repairable, and the row says how. Never a forget: the content is intact |
-| `no_carrier` | the episode has no file recorded at all | repairable too — a file can be written from the episode's own content |
-| `orphan` | a file is recorded and it is nowhere on disk | `letapis doctor --apply` retires it: the record leaves recall, its text and its edges stay, and the mark comes off by itself if the file returns. Retiring does not bring the lost document back |
+| `orphan` | its own file is not on the disk | the engine takes such a record out by itself, and it is back with its file. If the report says that too many went at once, the record is **kept**: tell a person |
+| `source_gone` | the document it names as its source is gone; the record itself is whole | nothing |
+| `carrier_missing` | the disk did not answer | ask again later. It is not said that the file is gone |
+| `address_unusable` | the source is named by a relative path | nothing, or a correction with the full path |
 | `low_signal` | the body is empty or nearly so | a forget, when it is genuinely scaffolding or a stray note |
 | `stale` | older than `stale_factor` × its kind's half-life — the multiplier is a parameter of the scan, not a constant | **not** a forget. Old is not wrong; a durable decision stays true for years. Read it and ask whether it still holds |
 | `no_provenance` | the episode does not say where it came from | a labelling gap. Worth backfilling, never worth deleting over |
 | `isolated` | the episode has no project, or is the only one in each of its projects, so nothing stands before or after it | informational, rarely actionable; a missing project is worth adding |
 | `unchecked` | the record was written without being compared with memory: its writer passed `verdict: unchecked`, or the reranker or the search did not answer | a gap in the comparison, not in the record. Read it and decide whether it repeats something memory already holds |
-| `repeated_lesson` | a lesson with at least `repeat_threshold` cases (default `3`) recorded against it. Only with `with_graph=True`; the row carries `cases` | the same lesson keeps being learned again, which means whatever it was meant to guard is not holding. The row is about that thing, not about the record |
+| `repeated_lesson` | a lesson with at least `repeat_threshold` cases (default `3`) recorded against it. It stands in `act_on` | the same lesson keeps being learned again, which means whatever it was meant to guard is not holding. The row is about that thing, not about the record |
 
-**Rows about the carrier bring their own remedy with them**, so for those three the table above
+**Rows about the carrier bring their own remedy with them**, so for those four the table above
 is a summary rather than something to memorise:
 
 ```
 id             episode-…
 source_file    /vault/…/decision.md
 address_field  source_path           # which field the address came from
-resolves_to    /vault/…/decision.md  # for a moved file, where it actually is
 repair         {automatic: …, how: "…"}
 ```
 
-`repair.automatic` is the one to read first: `true` means the engine can mend it and `how` names
-the move, `false` means the decision is yours.
+`repair.automatic` is the one to read first: `true` means the engine does it by itself, `false` —
+read `how`.
 
 The other flags — `low_signal`, `stale`, `no_provenance`, `unchecked`, `isolated`, `repeated_lesson` — carry no `repair` field,
 because what to do about them is a judgement rather than a move: read the episode and decide.
@@ -125,71 +116,10 @@ Their detail lives in [memory](memory.md).
 
 ## Mending what the scan found
 
-The scan reads. Mending is a separate act, and there are two doors to it.
+The engine mends by itself: a record without a vector, a moved file, a record whose file came back. What it cannot mend is a file a person has spoilt:
 
-**From a session**, for the carrier faults — a record whose `.md` is missing, a pointer to a file
-that moved:
+    mcp__<engine>__memory_repair_carriers()     # reads only: which files are no records, and why
 
-```python
-mcp__<engine>__memory_repair_carriers()              # dry: names what it would do
-mcp__<engine>__memory_repair_carriers(apply=True)    # writes the missing files, repoints the rest
-```
+Mend the file, and its record comes by itself within a minute.
 
-It is dry unless `apply=True` and deletes nothing.
-
-**From a terminal**, for the full set:
-
-```bash
-letapis doctor --dry-run      # report only, writes nothing
-letapis doctor --apply        # mend what has a mend
-```
-
-Repairing a memory is a rare act with a person behind it, so neither door is something to reach
-for between two other things.
-
-### What it mends, and what it only names
-
-| | |
-|---|---|
-| a record with no date | the date is taken from its own file |
-| a pointer to a file that moved | the pointer is repointed, and no content is copied |
-| a record with no file at all | a file is written from the record's own content |
-| a forgetting that never reached the file | it is written there, so a rebuild keeps it |
-| an empty record | named only. Whether a record with nothing in it is worth keeping is your call |
-| a record marked because its file left the disk | counted only. The mark is correct until the file returns, and it lifts itself when it does |
-
-The dry run prints the same table with counts and ends with how many records `--apply` would
-mend. Run it first; there is no reason not to.
-
-### When it refuses to retire
-
-A record whose file has left the disk is retired, and `--apply` does that for every such record in
-one run. When too many lose their file together, the run retires none of them: a batch like that
-usually means the vault's volume isn't mounted, and retiring on it would empty memory over a
-network hiccup. The limit is one percent of the records with a usable address, and never fewer
-than twenty.
-
-The report then carries `carrier_check_refused: true` and a `carrier_refusal` block. `missing` is
-how many carriers are gone in all, and `retirable` is how many this run would retire. The second
-one is held against `limit`, so records retired by earlier runs never count. Check that the volume
-is mounted, then run again.
-
-Each check in `--json` also carries `would_land`: how many of the records it found the cure would
-really apply to. It's counted on a refused run too, so you can read what an unblocked run would do.
-
-### Where it looks for the config
-
-Three places, in this order, and the first that answers wins:
-
-1. `LETAPIS_CONFIG_FILE`, if set. This one is authoritative: named but missing is a refusal, not
-   a reason to look further.
-2. `./config.yaml` in the working directory.
-3. `~/.config/letapis/config.yaml`, the fixed place, so the command works from any directory.
-
-Nothing found in all three is a refusal that names what it checked. There are no silent defaults.
-An engine that quietly started on an empty config would look like one that works badly, rather
-than one that was never told where to look.
-
-The third place is worth setting up once. With a config there, `letapis doctor` runs from
-wherever you happen to be standing.
-
+**When many files are gone at once, the records stay.** `note` in the answers of memory, `files_lost` in `health` and the scan say so. It is a disk that is off or a sync unfinished. Tell a person and touch nothing: once the files are back it is over by itself. `restore_from_files` with `delete_orphans` is the word of a **person** that the files were deleted on purpose. Never say it to make the note go away.

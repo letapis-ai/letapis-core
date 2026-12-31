@@ -33,17 +33,16 @@ stays silent. You never need to type an FYI box for the installation to succeed.
 | **OS** | macOS **13.0** or newer | the panel's minimum system version |
 | **Chip** | Apple silicon | the models run on the GPU through Metal |
 | **Memory** | **16 GB** or more | the two models together hold roughly 3 GB resident (see [models.md](docs/models.md)); the engine and Qdrant want their share on top. Qdrant's share grows with the index — about 2 GB for a million points, on Qdrant 1.21 or newer |
-| **Disk** | **~1.6 GB** to install, plus room for the index | the two models ~1.2 GB, the engine ~240 MB, Qdrant ~70 MB, the panel ~20 MB, llama.cpp ~20 MB. Add another ~240 MB when the first engine update fills the second slot. The index grows in `~/.letapis/qdrant/` as the engine feeds it — plan for that separately |
+| **Disk** | **~1.5 GB** to install, plus room for the index | the two models ~1.2 GB, the engine ~62 MB, Qdrant ~70 MB, the panel ~20 MB, llama.cpp ~20 MB. Add another ~62 MB when the first engine update fills the second slot. The index grows in `~/.letapis/qdrant/` as the engine feeds it — plan for that separately |
 | **llama.cpp** | installed | both models run under its `llama-server` |
 | **uv** | installed | how the MCP proxy runs (step 9) |
-| **ripgrep** | installed | how `blast_radius` finds the files to read |
 | **Homebrew** | installed | how the other three get onto the machine |
 
 - [ ] a terminal to paste commands into. There is no installer.
 
 ---
 
-## 1. Four dependencies
+## 1. Three dependencies
 
 The panel supervises the model servers and the database; it does not install them.
 
@@ -52,18 +51,11 @@ The panel supervises the model servers and the database; it does not install the
       you to put `/opt/homebrew/bin` on your `PATH`, and `brew` does not work until you do).
 - [ ] **llama.cpp** — `brew install llama.cpp`
 - [ ] **uv** — `brew install uv`. Step 9 runs the MCP proxy with it.
-- [ ] **ripgrep** — `brew install ripgrep`. The engine runs without it and answers the same
-      thing either way; what changes is how long a wide question takes. Asking `blast_radius`
-      for a name across the whole corpus means finding every file that so much as mentions it,
-      and on a large corpus that search is the bulk of the wait. With `ripgrep` on the `PATH`
-      the engine hands it that search; without, it walks the folders itself and a wide question
-      takes several times longer. A narrowed question — one with a `folder` — is quick either
-      way. Which one answered is in the reply, under `candidate_source`.
 
 **Worked?**
 
 ```bash
-brew --version && llama-server --version && uv --version && rg --version && echo "all four answer"
+brew --version && llama-server --version && uv --version && echo "all three answer"
 ```
 
 ---
@@ -296,8 +288,8 @@ curl -s 127.0.0.1:3131/api/v1/health
 ```
 
 The answer names the Qdrant the engine runs on (`dependencies.storage`: version, transport, port).
-A Qdrant older than 1.21.0 carries a note there; [updating.md](docs/updating.md) says how to
-replace it.
+The engine needs Qdrant 1.21 or newer and does not start on an older one;
+[updating.md](docs/updating.md) says how to replace it.
 
 Every refusal this step can produce, and what each one asks you to do: [licence.md](docs/licence.md).
 
@@ -615,15 +607,17 @@ would make the engine remember its own memories, and the copies pile up.
 
 ## 11. PDF, Word, Excel and PowerPoint — optional
 
-letapis works without this step. On its own the engine reads text, Word, and PDFs that hold text. The
-**extractor** is a separate program that also reads Excel, PowerPoint, old Word, LibreOffice and Apple
-Pages, Numbers and Keynote files, and gets more of the text out of Word and PDF. Keynote documents are found
-by search from engine `26.1226.1` on. It needs no model and takes about 200 MB. Scans need more than this
-step: see [its own page](https://github.com/letapis-ai/letapis-extract#scans-and-pictures).
+letapis works without this step, and then it finds text files only: on its own it reads no PDF, no Word,
+no spreadsheet and no presentation. The **extractor** is a separate program that reads those for it —
+spreadsheets, presentations, old Word, LibreOffice, Apple Pages, Numbers and Keynote, EPUB, Kindle and
+DjVu. It needs no model and takes about 200 MB. Scans need more than this step: see
+[its own page](https://github.com/letapis-ai/letapis-extract#scans-and-pictures).
 
-- [ ] **Check the engine's version first: 26.1224.1 or newer.** The engine row in the panel shows it.
-      If yours is older, press **Update**. Do not skip this: an earlier engine with an extractor
-      connected can delete the repositories you cloned through letapis.
+A document the extractor has read stays findable after the extractor is gone.
+
+- [ ] **Check the engine's version first: 26.1231.2 or newer.** The engine row in the panel shows it.
+      If yours is older, press **Update**. Do not skip this: an engine older than 26.1224.1 with an
+      extractor connected can delete the repositories you cloned through letapis.
 
 - [ ] **Install it.** `uv` is there from step 1:
 
@@ -675,10 +669,12 @@ EOF
 ```yaml
 reading:
   url: http://127.0.0.1:8100
-  parsers:
-    ".pdf": extract
-    ".docx": extract
 ```
+
+That line is all it takes: the engine asks the extractor which kinds it reads and sends it
+those. A format you want the extractor to take though the engine would read it itself goes in as
+`parsers` — `{".eml": extract}`. A line for `.key` is refused: presentations of Keynote go to the
+extractor on their own, and keys and certificates never do.
 
 **Worked?** The engine names the extractor and its state:
 
@@ -703,7 +699,7 @@ folder, keeps it current and removes it with the document. When a document is no
 | What you see | What it means | Where to look |
 |---|---|---|
 | a row stays red | the service did not come up | **Logs** button on that row |
-| `no config file was found on this machine` | the engine's config is missing or moved | step 3 — the panel writes it at first launch |
+| `letapis: $HOME/.config/letapis/config.yaml: No such file or directory` | the engine's config is missing or moved; it names the file it looked for | step 3 — the panel writes it at first launch |
 | `this machine has not been logged in yet` | the engine is fine, the licence step is not done | step 7 |
 | the login page refuses your key and email | one of the two does not match | [licence.md](docs/licence.md) — every refusal by name |
 | the download link says it expired | it lives minutes, by design | ask us for another |

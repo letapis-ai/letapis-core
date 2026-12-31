@@ -38,32 +38,15 @@ Registration is what gives the copy its own record, and the record is what lets 
 `reveal` and `supersedes` act on the copy instead of on its parent — without it, a copy the
 parent watch does not exclude is indexed and answers to everyone, mixed with the trunk. What
 the engine does with a copy you never register is its place's decision: "What an
-unregistered copy gets" below. When you register, three calls, and the order is not a
-preference.
+unregistered copy gets" below.
+
+One call registers the copy with both marks:
 
 ```
-index_folder(path="<copy>", file_patterns=["*.py", "*.md"], hidden=true)
+index_folder(path="<copy>", file_patterns=["*.py", "*.md"], hidden=true, supersedes="<the watched trunk>")
 ```
 
-The call hands back an `operation_id` and the pass runs in the background.
-
-```
-get_operation(operation_id="<the id that call returned>")
-```
-
-Until it answers `done: true`, the pass is still reading this folder's settings, and the
-next call is refused with `pass_running` — a refusal that names the pass and the call that stops
-it. A folder's settings cannot change under a running pass: it reads them from beginning to end.
-
-```
-update_folder(path="<copy>", supersedes="<the watched trunk>")
-```
-
-**The registering call cannot carry `supersedes`.** A substitution acts when the copy is revealed,
-and nothing reveals a folder the corpus does not answer from yet — so at the moment of
-registration there is nothing to stand in for anything, and the call is refused by name:
-`supersedes_from_inactive`. Nothing is written, `hidden` included, so the folder you thought you
-had registered is not there at all.
+The call hands back an `operation_id` and the pass runs in the background; `get_operation` says `done: true` when it is over. Settings may be changed while a pass runs: `update_folder` is taken at once, and the pass goes once more by the new ones under the same number.
 
 `supersedes` takes the path of a *watched* tree, not the tree your copy was made from. Those are
 the same only when the clone you branched off is the one being indexed, and several clones of one
@@ -104,14 +87,9 @@ blast_radius(symbol="…", reveal=["<copy>"], folder="<copy>")
 
 Omit `reveal`, and the two tools answer differently.
 
-`search` gives you the trunk. Not an error, not an empty result: a plausible answer about the older
-state of your code. This is how the arrangement fails, and the results themselves will not tell you
-— but the answer will, if you look at the right field. `visibility.revealed` is empty when you
-named nothing, and `visibility.hidden_folders` then lists your copy among the folders kept out.
+`search` gives you the trunk. Not an error, not an empty result: a plausible answer about the older state of your code. **Look at `visibility`: if your copy stands in `hidden_folders` and not in `revealed`, the answer is not about your copy.** It is named there, before the other hidden folders, because it says in `supersedes` whose copy it is: a copy without that mark is not named in an answer about the trunk. Name the copy itself in `folder` without `reveal`, and the search refuses, `hidden_folder_not_revealed`.
 
-`blast_radius` refuses instead, when `folder` names the copy or a directory inside it. You get
-`status: hidden_folder_not_revealed`, the path of the hidden folder in `message`, and `null` in
-every list field rather than `[]`. Name the copy in `reveal` and the same call answers in full.
+`blast_radius` refuses too, when `folder` names the copy or a directory inside it: `status: "error"`, `error: "hidden_folder_not_revealed"`, the path of the hidden folder in `message`, and `null` in every list field rather than `[]`. Name the copy in `reveal` and the same call answers in full.
 
 `reveal` admits the copy. It does not narrow the answer down to it. `blast_radius` has its own
 `folder` for that, and without it you get callers from the whole corpus in one list, other
@@ -119,19 +97,12 @@ repositories included. Plausible again, and about something other than your tree
 
 Every call names the copy for itself. Revealing is not remembered and is not shared.
 
-Under `visibility` the answer says what it did, and each key answers one question:
-`applied` — whether anything was kept out at all, or `null` when the engine could not tell which folders are
-hidden (`undetermined` says why); `revealed` — what you asked for;
-`hidden_folders` — hidden folders kept out of this answer; `superseded_by_reveal` — the trunk
-your copy stood in for, present only when a substitution actually happened.
+Under `visibility` the answer says what it did: `applied` — whether anything was kept out; `revealed` — what you asked for; `hidden_folders` — hidden copies of what you asked about, and other hidden folders in that place; `superseded_by_reveal` — the trunk your copy stood in for; `reveal_not_hidden` — names in `reveal` that opened nothing. The field is absent when there is nothing to say.
 
-The last two are apart because you act on them differently. A folder in `hidden_folders` is
+`hidden_folders` and `superseded_by_reveal` are apart because you act on them differently. A folder in `hidden_folders` is
 opened by naming it in `reveal`. A tree in `superseded_by_reveal` was never closed to you: it
 left because this very call asked for its copy instead, and it comes back the moment you stop
 revealing.
-
-`read_stopped` appears when records kept out of the answer, or more chunks of the same files, filled the longest read before `limit` was reached:
-narrow the request, or name the hidden folder in `reveal`.
 
 ## What an unregistered copy gets
 
@@ -149,11 +120,7 @@ marks the cut in `narrowed_by` as `read_without_watch`. That row carries a numbe
 there that hold the name, `0` included, because the place was read in full. A `0` there
 answers "looked, and not here"; the `null` other rows answer means "not looked".
 
-A copy outside every watched folder is not indexed either, and the call graph refuses it by
-name:
-
-``no watched folders match this scope: `<folder>` lies outside every watched folder, and
-nothing outside a watch is read``
+A copy outside every watched folder is not indexed either, and the call graph refuses it: `error: "folder_not_indexed"`, «… lies in no folder given to index_folder, and nothing outside of them is read».
 
 So search answers from an unregistered copy exactly where the parent watch already indexes
 it — mixed in with everyone's results; the call graph reads a copy wherever a watch owns it,
@@ -164,19 +131,15 @@ and refuses one outside every watch until you register it.
 Merge the trunk into the copy, standing in the copy: `git merge main`. The watcher picks the
 changed files up on its own, the folder needs no re-registering, and the merge disturbs neither mark.
 
+**After a branch switch, wait for the batch before you search.** More than nine files changed at once are one work with a number. A second after the switch ask `list_operations(active=true)`: the row with `detail.trigger: "batch"` and the path of your folder is it; `edits` of `get_indexing_progress(path=…)` has the same number. `get_operation` by it says `done: true` when the index has the whole branch. Nine files or fewer are found within seconds and have no number.
+
 ## Retiring the copy
 
 ```
 remove_folder(path="<copy>")
 ```
 
-One call does it, and like an indexing pass it runs in the background: the call hands back an
-`operation_id`, and until `get_operation` reports it finished the folder is still listed and still
-answering. Everything the filesystem produced goes: files, their chunks, the structures
-parsed out of them. Records whose text lives in the record itself stay, because a dead source is
-not a dead carrier, so episodes and findings are counted and left alone. Files on disk are not
-touched. The call has no way back; when you want something reversible, `forget_folder` hides
-rather than deletes.
+One call does it. The folder is in no answer from that moment, and its records leave the index in the background: the call hands back an `operation_id`. Files on disk are not touched. Records heads wrote stay; `records_addressing_removed_folder` in the result counts those that name documents of this folder. Records made from its documents go with them. A hidden folder inside a visible one is refused while the visible one would take its files: shut the place there by a rule first. The call cannot be stopped half way; when you want something reversible, `forget_folder` hides rather than deletes.
 
 Then remove the working tree and its branch:
 
@@ -217,7 +180,6 @@ The expensive part is the environment, not the tree.
 | Refusal | What it means |
 |---|---|
 | `supersedes` refused by name | only a hidden folder may declare one, never itself, never a relative path (refused as `path_not_absolute` before the call is read), and never a tree nobody watches |
-| `supersedes_from_inactive` | this folder is not answering requests, so nothing reveals it and nothing can be substituted. Two folders meet this: one whose watch was stopped, and a copy being registered right now, because `index_folder` cannot set the pair in the same call that creates the folder. Either way the folder has to be watched first and the pair set after, with `update_folder` |
-| settings refused while a pass is running | a long pass is reading this folder's settings; stop it, change them, start again |
-| `unknown_settings` | a name this surface does not read. Nothing was written, and the answer lists what it does read |
-| empty `results` with a `hint` | the answer outgrew the limit and was spilled to a file. Read it with `fetch_file` rather than reading the emptiness as "nothing found" |
+| `unknown_parameter` | the bridge met a name this tool does not take. Nothing was written |
+| `bad_arguments` | the engine met such a name, or a value that does not read; `message` says which. Nothing was written |
+| `status: "answer_too_large"` | the answer outgrew the limit, and the engine holds it for five minutes. Call `fetch_file` with the path it names, and read the file it brings in parts |

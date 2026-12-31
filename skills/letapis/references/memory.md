@@ -43,6 +43,8 @@ enough answer the client spills it to a file where you end up reading blind. A d
 natural remedy, and any temporal word in the request — yesterday, last week, back in March — is
 one waiting to be written down.
 
+**The answer says how much the period holds.** `date_window.in_window.records` larger than what you see means that you see a part; `date_window.whole` is the ready call that goes over all of it. `ena_walk_timeline(date="…")` tells the week of that day a line for a record, `next` leads on until it is null. Whole texts: `ena_get_context(ids=["…"])`, up to 50.
+
 ```python
 mcp__<engine>__ena_get_context(query="work", date_from="2026-01-04", date_to="2026-01-10")
 ```
@@ -119,11 +121,11 @@ if the cross-encoder admits it.
 ### The recall settings in the engine's configuration
 
 Ordinary recall finds episodes by meaning and by words, and a cross-encoder scores the merged list.
-Three keys under `memory.ena` in the engine's configuration file shape that step:
+Three keys under `memory.ena` in the engine's `config.yaml` shape that step:
 
 | Key | Default | What it changes |
 |---|---|---|
-| `rerank_candidates` | `20` | how many rows of the merged list a recall has the cross-encoder score (the check before a write scores them all). Each row costs about a tenth of a second; the engine never scores fewer than the `limit` you asked for |
+| `rerank_candidates` | `20` | how many rows of the merged list the cross-encoder scores. Each row costs about a tenth of a second; the engine never scores fewer than the `limit` you asked for |
 | `rerank_confident_threshold` | `0.5` | a match scoring at or above it counts as confident |
 | `rerank_uncertain_threshold` | `0.1` | a match scoring below it is rejected; between the two lines it is returned as uncertain, and an answer with no confident match carries `memory_barrier: uncertain` |
 
@@ -153,7 +155,7 @@ mcp__<engine>__ena_correct_fact(
 )
 ```
 
-**A correction does not take over the projects of the old record.** Give them again in `context={"projects": ["…"]}`, or the new record is missing from every recall narrowed by `projects`, and the old one is hidden: the fact is lost to that project. `supersede=true` — the old one was true once; left out, it was wrong.
+**A correction does not take over the projects of the old record.** Give them again in `context={"projects": ["…"]}`, or the new record is missing from every recall narrowed by `projects`, and the old one is hidden: the fact is lost to that project. `supersede=true` — the old one was true once; left out, it was wrong. A lesson is not corrected: forget it and write the new one.
 
 It creates the new episode, forgets the old one, and links them, so the next session inherits
 what you learned instead of the claim you had to argue with.
@@ -206,8 +208,7 @@ An unknown id is refused with `not_found`, an id that is already forgotten with
 nothing in memory matched the query: lower `similarity_threshold`, ask in other words, or accept
 that the fact was never recorded and there is nothing to correct.
 
-When the old record has no file of its own, it is forgotten in the store only. The answer then
-carries `carrier_marked: false` and says so, and `ena_restore_fact` cannot bring that record back.
+A record whose file is gone or does not read is refused with `no_carrier`, and nothing is changed.
 
 ## Forgetting without replacing
 
@@ -236,12 +237,13 @@ something was recorded by mistake. A second call on the same episode is refused 
 forgets nothing and answers with candidates, exactly as `ena_correct_fact` does. Surface the
 candidate, get a go, then call again with its id.
 
+`reveal` in `ena_correct_fact` and `ena_forget_fact` lets a query offer records of a hidden folder; `message` says how many are as close and `lacks` how many could not be compared.
+
 **A record forgotten by mistake comes back** with `ena_restore_fact`: the mark comes off its file
 first, then off the store, so the record stays in recall after a rebuild from files. It refuses,
 with nothing changed, an unknown id (`not_found`), a record that is not forgotten
 (`not_forgotten`), and a record with no file left (`no_carrier`): brought back in the store alone,
-it would be forgotten again by the next rebuild. Forgetting such a record still works, in the store
-only, and the answer then carries `carrier_marked: false` and says that it cannot be restored.
+it would be forgotten again by the next rebuild.
 
 ## The audit trail
 
@@ -285,35 +287,24 @@ added = mcp__<engine>__ena_add_episode(
 **A lesson is its own kind: `kind = "lesson"`, with its `lesson` line.** The kinds are `lesson` ·
 `decision` · `milestone` · `insight` · `boundary` · `conversation`. What you learned and want the next
 session not to repeat goes under `lesson`, not under `insight`: a `lesson` record without its `lesson` line
-is refused with `code: lesson_line_required` and nothing is written, and the door compares that line with the lessons memory holds (next
+is refused with `error: "lesson_line_required"` and nothing is written, and the door compares that line with the lessons memory holds (next
 section). `insight` stays for plain facts and understanding.
 
 **Name the provenance when you write the episode, by one of its four words.** `user_confirmed` — a
 person said so; `observed` — you saw it; `inferred` — it is your conclusion; `generated` — a program
 made it. Left out, it is `observed`, so a conclusion of your own has to be named `inferred`. How you
 know it — the file, the command, the person — goes into the text of the event: any other word in
-`provenance` is refused or read as `observed`. The call also takes `significance` and `confidence`
+`provenance` is refused, and the record is not written. The call also takes `significance` and `confidence`
 when you have grounds to set them, and `context` for structured extras.
 
-**Name a document in the text of the event, not in `context.source_file`.** When the engine reads that document again, it lays the
-document's title over your words, and the record is no longer found by them.
-
-**Provenance can rise on a re-read and never falls.** An episode that came from a document has its
-provenance derived from what kind of document it is, and that derivation runs again every time the
-file is re-indexed — so left alone it would decay, and an episode deliberately recorded as
-`observed` would come back `inferred` for no reason beyond having been read from disk a second
-time. The engine keeps the stronger of the two instead. The ranking is `user_confirmed` >
-`observed` > `inferred` > `generated`, and the confidence attached to each follows it — 1.0, 0.7,
-0.5, 0.3. Raising still happens, because a file may genuinely carry a stronger claim than the
-stored episode does. What you read on an episode is therefore the best-grounded claim anyone has
-made about it, not the most recent one.
+**The provenance of a record made from a document is worked out from the document, every time it is read:**
+`observed` for a decision or a milestone, `inferred` for the rest. A record you write yourself keeps the word you
+gave it. The confidence follows the word unless you name another: `user_confirmed` 1.0, `observed` 0.7, `inferred`
+0.5, `generated` 0.3.
 
 ### The door compares before it writes
 
-Before an episode is written, memory is searched the way recall searches it, and the records it
-holds that are near-certainly close come back in the answer under `similar` (`id`, `event`,
-`rerank_score`, `source_file`). A record without a `lesson` is written whatever `similar` holds;
-it is there so you can say whether yours is another case of one of them.
+**The door compares lessons, and only them.** A record without a `lesson` line is written as it is, `checked: false`; to find its neighbours call `ena_find_conflicts` with its id.
 
 **Give the lesson as its own line.** `lesson` takes what was learned, in one sentence. It is kept
 beside the record as a short record of its own (the answer names it in `lesson_line`), recall finds
@@ -335,7 +326,7 @@ four verdicts:
 |---|---|---|
 | `repeat:<id>` | it is the same lesson again | a case linked to that lesson, counted on it |
 | `extend:<id>` | it is another case of that lesson | the same, with your own words kept as the case, so recall finds the lesson by them |
-| `new` | it is a different lesson | the record, with `differs_from` and `difference` stored in it. Beside close lessons, an empty `difference` is refused with `code: difference_required`, and nothing is written |
+| `new` | it is a different lesson | the record, with `differs_from` and `difference` stored in it. Beside close lessons, an empty `difference` is refused with `error: "difference_required"`, and nothing is written |
 | `unchecked` | you cannot compare | the record, with `reason` (required) stored in it |
 
 An unknown verdict is refused, and so is `repeat` or `extend` naming an id that is not a live
@@ -343,17 +334,16 @@ episode; nothing is written either time. A recall that matches a case answers wi
 itself, carrying `found_by_case`, when the lesson passes the same `projects` and date window.
 
 **`checked` says whether the comparison happened.** It is in the answer and in the record, and it
-is `false` when the reranker or the search did not answer, and when the reranker judged only some of the
-candidates; the record is then written anyway, with `check_reason`, which names the comparison that was not
-complete (`reranker_incomplete: record`, `lesson` or both). A hygiene scan counts the records written `unchecked` or with `checked: false`, and
-with `with_graph=True` it flags a lesson that has collected many cases ([hygiene](hygiene.md)).
+is `false` when there was no `lesson` line to compare, when the reranker or the search did not answer, and when
+the reranker judged only some of the candidates; the record is written anyway, with `check_reason`. A hygiene scan
+counts as `unchecked` the lessons written so, not the plain records, and it flags a lesson that has collected many
+cases, `repeated_lesson` ([hygiene](hygiene.md)).
 
 **Hidden folders.** Recall, the timeline, conflicts, the list of the forgotten and the other memory tools keep
-records of hidden folders out unless the call names the folder in `reveal`. When close records lie in such folders,
-`ena_add_episode` answers `similar_hidden`: at least how many.
+records of hidden folders out unless the call names the folder in `reveal`.
 
-**When the store does not answer.** `ena_add_episode` may answer `status: error` with `file` and the words that
-the record's file is written. Do not call again: the engine finishes it by itself, after a restart too.
+**When the store does not answer.** `ena_add_episode` may answer `error: "written_but_not_found"`: the file of the record is written,
+and `message` names it. Do not call again: the engine finishes it by itself, and a second call writes another record.
 
 Then, before you trust it as new, check whether it already exists:
 
@@ -371,12 +361,13 @@ Indexed markdown creates them automatically from frontmatter — but only where 
 as a source of episodes. **Two gates, and both must be open:** the folder carries `episodes=True`
 (see [corpus](corpus.md) § Whether a folder grows memory, where the default is off), and the file
 has non-empty frontmatter. Inside a marked folder the second gate is inclusive: **any markdown file
-with non-empty frontmatter produces an episode** — a general one if nothing more specific matched.
+with non-empty frontmatter produces an episode** — a general one if nothing more specific matched. Two are passed
+over: a document with less than fifty characters of text, and one titled `untitled`.
 
 | Frontmatter | Episode kind |
 |---|---|
 | `type: decision` | decision |
-| `type: status` | milestone |
+| `type: status`, `plan` or `state` | milestone |
 | `status: completed` | milestone |
 | `status: active` | milestone |
 | `importance: high` | insight |
@@ -418,9 +409,7 @@ one episode at the new address instead of a twin at the old. Saving a file in pl
 removal even when the editor implements it as a delete and a rewrite — that case is recognised and
 the episode survives it.
 
-The reach of this is the watcher's: it holds for changes made while the engine is running and
-watching the folder. A reorganisation done while it was not is exactly what `sync_episodes` and a
-hygiene scan are for.
+A reorganisation done while the engine stood still is found at its next start: all documents are compared then, and no call is needed.
 
 ### Frontmatter that makes recall work
 
@@ -433,14 +422,12 @@ started_date: 2026-01-21              # lets date-range queries find work in pro
 ---
 ```
 
-On completion, `status: completed` plus a `completed_date` — the engine fills that one in if it is
-missing.
+On completion write `status: completed` and a `completed_date` yourself: the engine never writes into a document, but for the two lines of a retraction.
 
 **Which date the filter uses**, in order: an explicit `date`, then `completed_date`, then
 `started_date`, and file modification time only as a last resort. Recording a start date is what
-makes active work findable by date rather than only after it finishes — and an episode carrying
-none of these cannot be reached by a date window at all, which is the usual reason a window
-appears to do nothing.
+makes active work findable by date rather than only after it finishes. A document that names none of these stands
+at the time of its file, so a window finds it by the day it was saved, not by the day the work was done.
 
 ### Keep episodes short
 
@@ -459,16 +446,13 @@ from any point:
 mcp__<engine>__ena_walk_timeline(episode_id="episode-xxx", direction="backward", k=5)   # or "forward"
 ```
 
-`ena_get_context(include_causal=true)` returns a short window of the same line beside the best matches,
-with a count of what lies beyond it.
-
 **These are neighbours in time, not causes.** The line is worked out from the dates when you ask, so an
 episode recorded late stands where its date puts it, and a forgotten one is not in it. An episode with
-no project or no readable date has no neighbours. `k` is capped at 1000. A page that cannot be served
-whole is refused, and the message names the limit; in `include_causal` such a window is listed as
-omitted, with the reason.
+no project or no readable date has no neighbours. `k` is capped at 1000.
 
 ## When recall comes back empty
+
+**Read `note` first.** `files_lost` in `health` and `note` in the answers of memory say that many files of memory are gone at once: a disk is off or a sync unfinished. The records are kept and answer. Tell a person, delete nothing.
 
 **"No confirmed memories found" while the documents clearly exist** has six causes worth walking
 in this order — the first two are the cheapest to check and the easiest to overlook:
@@ -479,18 +463,12 @@ in this order — the first two are the cheapest to check and the easiest to ove
 2. **The folder was never marked as a source of episodes.** The documents are indexed and
    searchable, and none of them was ever remembered — the default is off. `list_folders` reports
    the flag per watch; [corpus](corpus.md) § Whether a folder grows memory is how it gets set.
-3. **The episodes have no embeddings** — they cannot be found by meaning without them. Re-sync
-   with `sync_episodes(path, force=True)`, and check the embedding service was actually up while
-   it ran.
+3. **The model of vectors was silent.** The records are found by their words, and the engine counts the vectors by itself when the model is back; `health` says whether it answers.
 4. **The sync path was wrong.** It must be a path the engine watches — take it from
    `list_folders`, not from wherever the files feel like they live.
-5. **The frontmatter does not trigger.** `type` must be one of the values in the table above, and
-   `project` must be present for grouping.
+5. **The document is not one to be remembered.** It has no frontmatter, says `episode: false`, or holds less than
+   fifty characters of text. Without `project` it is remembered, and no recall narrowed by `projects` finds it.
 6. **The query does not match the content.** Episodes are found by meaning like everything else;
    broaden it, or name the project.
 
-**`sync_episodes` counts scanned files and created episodes separately, and the pair tells you
-which of these you have.** Zero files means the path is not in the index at all — check
-`list_folders` and use the exact folder it reports. Files scanned but nothing created means the
-gate closed further in: an unmarked folder skips every file it reads, and so does frontmatter that
-does not trigger.
+**`sync_episodes` answers with a number of work; its `summary` tells which of these you have.** `total_files` — documents of the marked folders; `created` and `recreated` — records made; `skipped` — documents without a header or with `episode: false`; `errors` — headers that do not read. A path in no marked folder is refused, `folder_not_marked`.

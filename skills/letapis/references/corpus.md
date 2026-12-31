@@ -13,10 +13,12 @@ None of it is daily work. All of it is what stands behind an answer that came ba
 mcp__<engine>__list_folders()                 # what this engine actually watches
 mcp__<engine>__index_folder(path="/path/to/folder", generate_embeddings=True)
 mcp__<engine>__get_indexing_progress(path="/path/to/folder")
-mcp__<engine>__update_folder(path="/path/to/folder", ignore_patterns=["**/fixtures/**"])
+mcp__<engine>__update_folder(path="/path/to/folder", add_ignore_patterns=["**/fixtures/**"])
 mcp__<engine>__remove_folder(path="/path/to/folder")
 mcp__<engine>__get_embedding_errors(limit=50)
 ```
+
+`folder_rules(path="…", file="…")` says why one file is not taken: `shut_by` is the line and its layer, `then_by` what would shut it still. `update_folder(path="…", add_ignore_patterns=["…"])` adds a line and leaves the rest; `ignore_patterns` **replaces the whole list**.
 
 **`list_folders` is the answer to "is this indexed", and it is worth asking before concluding
 something does not exist.** When the material you need is in no engine at all, name the source you
@@ -28,39 +30,48 @@ makes that decision easy.
 | Field | What it tells you |
 |---|---|
 | `active` | whether edits in the folder are heard as they happen. `false` — the folder still answers, by what was read before, and may lag behind the disk |
-| `files_indexed` · `last_update` | how much is actually in there and when it was last touched. Zero files, or a date months old, is a diagnosis rather than a detail |
-| `not_walked` | there only while the first walk since the engine started has not gone through: the reason it failed, or how far it is. Zero files beside it say nothing of what the folder holds |
+| `files_indexed` · `last_run` · `last_update` | how many files it has, where its last walk stands, and when a walk last came to its end **since the engine started**: no such key means that none has yet, and says nothing of the folder. `last_update` comes with `folder` or `full=true` |
+| `not_walked` | there only when the folder is not walked any more, and why: its disk is silent, or it was moved. What it answers is as old as its last walk |
+| `partial` | what the index lacks of the folder: a walk that is not over, files that were refused and will be tried again |
 | `ignore_patterns` | what was deliberately excluded **for this folder** — the single most common reason a file sits in a watched folder and never appears. It is one layer of several, and it is the only one you set here; see below |
-| `recursive` | whether the watch descends into subdirectories or holds only the top level. A false here explains a subtree that was never indexed and never reported missing |
-| `odoo_aware` | whether this folder is parsed with framework-specific extraction, which decides what the call graph can see in it |
+| `recursive` | always `true`: a folder is taken with all that lies below it, but for what its rules shut out. `folder_rules` names them |
 | `parser` | the reading this folder named for its files, `null` when it named none — see below. For a C++ project it decides whether the `.h` files are read as C++ |
 | `episodes` | whether documents here are remembered as events — see below. Off unless somebody said otherwise |
 | `description` | free text about why this folder is watched, left by whoever added it. Useful, and no fresher than the day it was written |
 | `nested_under` · `has_nested` | whether this folder sits inside another watch, or contains its own |
-| `groups` | **not in these rows** — group tags are set on the folder with `update_folder(path, groups=[…])` and read back with `list_groups`. They are a search-time label rather than a property of the index, and what they are for is in [search](search.md) § Narrowing |
+| `groups` | the group tags of the folder, set with `update_folder(path, groups=[…])`. They are a search-time label rather than a property of the index, and what they are for is in [search](search.md) § Narrowing |
 
 ### What is excluded, and by which layer
 
 A file is turned away by more than one mechanism, and only the last of them is per-folder: the
-engine's built-in list, the machine's `indexing.exclude_patterns`, a set of binary extensions and
-file names refused before anything is read, and finally the folder's own `ignore_patterns`. A list
-of names of keys and password files is refused whatever the folder says:
+engine's built-in list, `indexing.exclude_patterns` of the engine's `config.yaml`, a set of binary
+extensions and file names refused before anything is read, and finally the folder's own
+`ignore_patterns`. A list of names of keys and password files is refused whatever the folder says:
 [below](#names-of-keys-and-passwords-the-engine-refuses).
-Patterns use `/` as the separator on every platform. A pattern that does not compile, or one
-with `\` where a separator was meant, is refused by `index_folder` and `update_folder` with
-`invalid_ignore_pattern` before anything is saved; each entry carries the `pattern`, the `reason`
-and, for a backslash, a `suggest` spelling with `/`.
+Patterns use `/` as the separator on every platform. A pattern that does not
+compile, a lone `!`, or one with `\` where a separator was meant, is refused by `index_folder` and
+`update_folder` with `bad_ignore_pattern` before anything is saved; `message` gives the reason and,
+for a backslash, the right spelling.
 
 ```python
 mcp__<engine>__list_folders()        # the per-folder layer
 mcp__<engine>__ignore_patterns()     # all layers, each one named and explained
 ```
 
+**Take in what people and heads will search for, not everything that lies there.** Before you add a
+folder, say what will be looked for in it. Data, logs, dumps, labelled sets and results of runs are
+read by scripts, not searched by meaning, and in the answers they stand in the places of the
+documents that explain them. In a folder of documents shut them out by extension: `*.json`,
+`*.jsonl`, `*.csv`, `*.tsv`, `*.txt`. An extension shuts out all of its files, so look first for the
+ones that are searched, a table of translations or a note in `txt`, and let each in by a line after
+the rest: `!glossary.csv`. In a folder of code do not shut out by extension at all: `requirements.txt`,
+a schema in `json` and settings are read there. Name the directories of data instead.
+
 **A folder is taken WHOLE.** Build output, test-expectation files, notebooks and vendored copies
 are indexed as eagerly as sources, so look at what is in there before adding it — that is part of
 the job rather than a precaution. The moment of adding is also the cheapest moment to narrow it.
 
-**Adding a folder is three steps, and the first one is not `index_folder`.**
+**Adding a folder is four steps, and the first one is not `index_folder`.**
 
 1. **Look at what is there.** The folder sits on the engine's filesystem, not yours, so its own
    instrument is what shows you: `workspace_browse(path=…)` (§ Bringing material onto the engine).
@@ -68,6 +79,13 @@ the job rather than a precaution. The moment of adding is also the cheapest mome
 2. **Choose which of the two selectors fits — they are not interchangeable** (below).
 3. **Index, and read what comes back.** The engine judges your patterns against the folder's real
    files and names the ones that add nothing (§ Ask before you write).
+4. **After the walk, look at what got in.** Ask `search` a few questions the folder was taken for:
+   a file you count on that does not come means a rule shuts it out, `folder_rules(path=…, file=…)`
+   says which; a data file among the answers means a rule is missing. Add it with
+   `update_folder(path=…, add_ignore_patterns=[…])`; nothing is deleted from the disk.
+
+**A folder grows, and what was not there on the day it was added comes in by itself.** Put
+measurements, dumps and logs where a rule of the folder does not take them.
 
 **Two selectors, and the choice is made from what you know about the tree.**
 
@@ -85,16 +103,7 @@ all — directories are not its business (see below), so a path-shaped pattern h
 ever match. The mistake is easy to make and easy to catch: it turns every file in the folder away,
 so the `pattern_misses` below comes back equal to the whole tree.
 
-**Neither selector discards in silence, but they account for it differently, and the difference
-matters.** The answer from `index_folder` carries `pattern_misses` — how many files the whitelist
-turned away — whenever that is not zero. Read it: a number far larger than you expected means the
-pattern is narrower than you meant, and it is the cheapest correction you will ever get.
-
-The blacklist reports `ignored_files` and `ignored_dirs`, and the second one is a count of
-**directories, not of what was in them**. A pruned tree is not walked, so its contents are never
-numbered — deliberately, since walking a vendored dependency directory to number what you skipped
-costs more than knowing. So: after a whitelist you know exactly what you lost; after a blacklist
-you know how many doors you closed, not what was behind them.
+**A whitelist accounts for what it turned away: read `pattern_misses`.** It stands in `get_indexing_progress(path=…)` and in the `result` of the pass. A number far larger than you expected means the pattern is narrower than you meant. A line of `file_patterns` that can match no name is named in the answer to the call itself, `name_no_file`. What a blacklist shut out is not counted: a pruned tree is not walked. Ask `folder_rules` about the file you miss.
 
 **They combine because they work at different levels, not because it happens to be convenient.**
 The blacklist is applied to every entry before anything asks whether it is a file or a directory,
@@ -140,6 +149,8 @@ They drop none of your patterns. When a folder is empty, missing, or too large t
 says it is **not judging** rather than returning an empty list, which would read as "every one of
 yours is needed".
 
+**The answer names the lines that do nothing: `adds_nothing_here`.** `judged: true` with `patterns`, each with its `reason`: «nothing here matches it» is most often a misspelling, and what you meant to shut is **open**; «already caught by …» names the rule. `judged: false` with `why` — the folder is too large or its disk was slow, and nothing is known of your lines. No such field — every line does something.
+
 **The built-in list is deliberately basic.** It covers what nearly every tree has and carries
 nothing for Xcode, Java, .NET or your framework's cache directory. When you add a folder from a
 stack the engine has never heard of, look at what its build writes and name it yourself: build
@@ -173,8 +184,7 @@ whose path is its longest prefix, so marking the root covers the tree below it, 
 overrides its parent for its own subtree. A document nobody claims is not remembered: memory grows
 only where someone said it should.
 
-Changing the flag applies from the next indexing pass. Episodes already recorded stay — turning it
-off stops new ones rather than retracting old ones.
+**Turning it off takes the records made from this folder out of memory**, and turning it on again brings them back. The answer to the call says so in `episodes_note`. Records heads wrote themselves stay either way.
 
 **Do not mark the folder the engine writes its own memory into.** Episodes are persisted as files
 there, and a marked folder reads those files as documents — so each episode produces a second
@@ -194,9 +204,9 @@ mcp__<engine>__update_folder(path="/path/to/cpp-project", parser="cpp")
 **The value is a name the engine has registered, and the engine lists them.** `list_folders`
 carries them under `parsers.lenses` and `parsers.cut`, so read the names there rather than from a
 page. A name the engine does not have is refused with `unknown_parser` before anything is written,
-and the refusal carries `known_parsers`. The value can also be a map of extension to name,
+and the refusal carries `known_lenses` and `known_parsers`. The value can also be a map of extension to name,
 `{".xml": "<one>", ".html": "<another>"}`, for a folder that wants a different reading per
-extension; each cell is checked on its own, and a refusal says which extension it was for. The
+extension; each name is checked, and a refusal says which one is unknown. The
 folder's own choice is the `parser` field of its row.
 
 **Beside those two vocabularies, `list_folders` also carries `parsers.map_reads` — what the call
@@ -263,20 +273,20 @@ the folder's `.h` files are read as C++.
 **When the change takes effect depends on which list the name is in.** A name under
 `parsers.lenses` decides what the call map reads, and `blast_radius` reads the files from disk each
 time it is asked, so the new reading applies on the next lookup. A name under `parsers.cut` decides
-how files are cut into chunks for search, and what is already indexed was cut under the old
-setting: follow the change with `force_reindex` on the folder, or search by meaning goes on
-answering from the old chunks and gives no sign of it. `cpp` is a lens only and needs no reindex; a
-name that sits in both lists changes both.
+how files are cut into chunks for search: the change begins a pass that cuts those files anew by
+itself, and `get_operation` says when it is over. `cpp` is a lens only; a name that sits in both
+lists changes both.
 
 ### Names of keys and passwords the engine refuses
 
 The engine does not read a file whose name says that it holds keys or passwords. It goes by the name alone, in
-letters of any case; what a file holds is not looked at, except in a `.key` file, because Keynote documents bear
-the same extension.
+letters of any case; what a file holds is looked at only in a `.key` file, because Keynote documents bear the same
+extension, and in settings of agents, below. `ignore_patterns()` has the lists whole.
 
 - **Settings with passwords:** `.env`, `.env.` with any ending, `.env-…`, `.env_…`, every `*.env`, `.envrc`.
 - **`credentials`, `credential`, `secrets`, `secret`, `passwords`, `password`**, with or without a dot in front, with the extension
-  `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.xml`, `.csv`, `.txt` or `.properties`; also
+  `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.xml`, `.csv`, `.txt`, `.properties`, or that of an
+  office document, a PDF or a letter (`passwords.xlsx`, `passwords.pdf`); also
   `credentials`, `secrets` and `.secrets` alone, `client_secret*.json`, `service-account*.json`, `service_account*.json`,
   `application_default_credentials.json`, `credentials.tfrc.json`, `http-client.private.env.json`,
   `*.secret.exs`, `secret_token.rb`.
@@ -300,19 +310,17 @@ is found only under another name: rename it, or keep a copy.
 `gradle.properties`, `config.json` of Docker, `hosts.yml` of the GitHub CLI, which may hold a password or a token
 and are called like files that hold none; a name with a word put in, such as `secrets.prod.yaml` or
 `credentials-prod.json`; `vault_pass.txt` of Ansible; `token.json`; a file under a name of its owner's own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
-person. It is best moved out of the folder. To leave it there and out of search, add its name to the folder's
-`ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
-remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
+person. It is best moved out of the folder. To leave it there and out of search, name it in
+`update_folder(path, add_ignore_patterns=[…])`: what the index had of it goes by itself, and `fetch_file` does not
+hand it out either.
 
 **Places of keys.** Some folders and files are refused whatever the file in them is called, in letters of any
-case and at any depth: everything in `.git`, `.ssh`, `.aws`, `.gnupg` and `.kube`; `.docker/config.json`;
+case and at any depth: everything in `.git`, `.svn`, `.hg`, `.ssh`, `.aws`, `.gnupg` and `.kube`; `.docker/config.json`;
 `.config/gh`, `.config/gcloud`, `.config/hub`, `.config/doctl/config.yaml`, `.config/rclone/rclone.conf`;
 `.azure/accessTokens.json`, `.azure/msal_token_cache.*`, `.azure/service_principal_entries.json`;
 `.m2/settings.xml`, `.m2/settings-security.xml`; the `config` of a bare repository (`*.git/config`). A link that
 leads into one is refused too. No `!` rule in a folder opens them. `index_folder` of a folder inside such a place
-answers `folder_of_secrets` and names it. An earlier engine read these files into search, `.git` excepted unless a
-link led there, and handed all of them out by path: after the update tell the person to change the keys they hold.
-Its first pass takes them out of search; a research scope keeps them until `deep_index` runs again.
+answers `place_of_secrets` and names it.
 
 **Settings of agents and editors** are the one kind the engine judges by what they hold: `.codex/config.toml`,
 `.mcp.json` and `mcp.json`, `.claude/settings*.json` and `.claude.json`, `claude_desktop_config.json`,
@@ -326,63 +334,45 @@ judged by its words: `ACCOUNT_PASSWORD` holds a password, `token_count`, `secret
 not. A number is a password only under the name of a password or of a key. The same names are judged inside a
 string: an address parameter, a header among the arguments, `name=value`. A secret written into the path of an
 address without a name, or given to a flag like `-p` or `-u`, is not recognised. A reference to a variable or to a
-password manager, an empty value or a sample does not take the file. The reason is `secret_in_settings:<what>`, where
-`<what>` is a word such as `password` or `api key` found in the name of the field, a usual field such as `args`, or
-`(key)`: nothing in it is copied from the file. Such a file that does not parse is
-not read either: `unreadable_settings:<file name>`. Refused by name:
+password manager, an empty value or a sample does not take the file. Nothing the refusal says is copied from the
+file. Such a file that does not parse is not read either. Refused by name:
 the `auth.json` of Codex, OpenCode, Kilo and Pi, `goose/secrets.yaml`, the Gemini and Cline credential files,
 `.gitconfig` and shell history. A password copied into any other file is not recognised: tell the person when you
 meet one.
 
-**How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
-`sensitive_file` for a name, `secret_place` for a place, `secret_in_settings` for settings with a secret, `unreadable_settings` for settings that do not parse, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
-of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
-or 400 where it does not serve the extension at all.
-
-**An engine before `26.1226.1`** judged a link by its own name, knew
-fewer names and those in small letters only, and read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
-takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
-folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
-and password files, and in `secrets_removed` those whose text the scope had held and holds no more;
-`secrets_removed_from` lists the names it was held under. A link listed in `.gitignore` is passed by when the
-folder is walked, so name the link itself. `files_unchecked` counts files the disk did not let the engine look
-at, and `unchecked_paths` names the first of them: their text stays, so run again once they can be read.
-A link into a closed folder, or a folder whose names are listed and whose files cannot be opened, still ends the
-whole run with `Permission denied`: open the access or remove the link first. When
-`secrets_removed` is not zero, tell the person: that text could be found by search, so the key or the password
-has to be changed.
+**How a refusal shows.** Ask about the file: `folder_rules(path="…", file="…")`. `shut_by` names the line and its
+layer: `sensitive_filenames` and `sensitive_name_shapes` for a name, `skip_extensions` for an extension,
+`secret_places` for a place, `agent_settings` for settings with a password, `key_or_keynote` for a `.key`.
+`fetch_file` refuses such a file with `file_not_served`. How many files a folder passed by for their name or size is
+`refused_by_name` of `get_indexing_progress(path="…")`: a count, without the reasons.
 
 ### Documents the engine does not read itself
 
-Spreadsheets, presentations, LibreOffice documents, Apple Pages, Numbers and Keynote documents, and PDFs with
-pictures or empty pages are read by the **extractor** (scans only with its optional reader for them), a
-separate program the engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
-`dependencies.extractor`, where `off` means none is connected and such files are not in the index.
+PDF, Word, Excel, PowerPoint and Keynote files are read by the **extractor**, a separate program the engine is connected to by `reading.url` in its `config.yaml`. The engine reads none of them itself: without the extractor they wait. `/api/v1/health` says whether there is one, `dependencies.extractor`: `off` means none is connected, and `waiting` counts the documents that wait.
 
-- **Who reads what.** The extractor names its formats itself. A format the engine opens stays with the
-  engine: text, `.docx`, and a PDF in which every page has text and none has a picture; a PDF with an
-  empty page or a picture goes to the extractor. `reading.parsers` hands over more, for example
-  `".docx": extract`.
-- **Keynote needs no line there.** From `26.1226.1` the engine tells a Keynote document from a private key
-  by its content, and only the document goes to the extractor. A line `".key": extract` sends the keys as
-  well. A document called `master.key` or `production.key` is taken for a key: rename it. So is one still in
-  iCloud that was never read: download it, and the next pass over the folder takes it.
+- **Who reads what.** The extractor names its formats itself. A kind that is text by itself stays with the engine, unless `reading.parsers` hands it over: `{".eml": extract}`.
+- **Keynote needs no line there.** The engine tells a Keynote document from a private key by its content, and
+  only the document goes to the extractor. A document called `master.key` or `production.key` is taken for a
+  key: rename it. So is one still in iCloud that was never read: download it, and the next pass takes it.
 - **Where the text goes.** Beside the document, in `.letapis/<file name>/index.md`. A hit carries the
   document in `path` and that text file in `id`. The folder's rules judge the text by its document:
-  `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
-  text, and its documents are counted in `out_of_reach`.
+  `file_patterns=["*.pdf"]` takes the text of a PDF too. A rule that shuts `.letapis/` changes
+  nothing: to leave documents out, shut the documents, `*.pdf`.
 - **`.letapis/` belongs to the engine.** Do not edit it: it is rewritten when the document changes and
-  removed when the document goes. A note of your own put there is not found by search. Git does not show it:
-  the engine lays a `.gitignore` of its own inside. Texts that were committed before go on showing until
-  `git rm -r --cached`.
-- **`extensions` goes by the document.** `extensions=["pdf"]` finds the words inside a PDF the extractor has
-  read, and `["md"]` does not return them. Before 26.1225.1 it was the other way round: on an older engine
-  leave the filter out, or narrow by `folder`.
+  removed when the document goes. Git does not show it: the engine lays a `.gitignore` of its own inside. Texts that were
+  committed before go on showing until `git rm -r --cached`.
+- **The `extensions` filter goes by the document.** `extensions=["pdf"]` finds a PDF by its text as well as by its name.
 
 **A document that is not read yet waits, and there is nothing to run.** The engine sends it when the
 extractor answers, when a reader for its format appears, and after a pause when a reading failed.
 `get_embedding_errors` lists such files with `reason: "waits_for_the_extractor"`, and `error` says what
 each one waits for. Reindexing does not hurry them.
+
+**How many documents wait is said before you ask for them.** `documents` stands at a folder in `list_folders` and in `get_indexing_progress`: `waiting` and `sent` count them, `first` names some, each with `why`. While they wait, a document that was read before answers by its **former** text, and a new one is not found by its text at all.
+
+**A document closed by a password answers no more once the extractor has refused it,** and `fetch_file` keeps its former text back. With no extractor it goes on answering openly. The former text stays on the disk, `.letapis/<name>/index.md`: a person deletes it.
+
+`partial` at a folder says that some of its files were refused and will be tried again: they answer by their former text, by words alone or not at all. A search says the same in `folders_partial`: nothing found there is no proof that there is nothing.
 
 ### Long jobs run in the background, and you have to collect them
 
@@ -399,19 +389,14 @@ mcp__<engine>__cancel_operation(operation_id=…)                 # stops at the
 **`waiting_for_embedder` is a wait, not a hang.** While a pass has calls to the vector model, `phase` in
 `list_operations` and `get_operation`, `status` in `get_indexing_progress` and `last_run` in `list_folders`
 say so: `waiting_for_embedder` when the calls stand in line for the model, `embedding` when it is computing
-one. The counts beside the word in `get_indexing_progress` may be of the folder's previous run; the run itself
-is in `list_operations`. `last_run` comes only when `list_folders` is asked with `folder` or `full=true`.
+one.
 
 **A very large file is embedded apart, and the rest do not wait for it.** A file with more than a million
-characters of text (`indexing.heavy_file_chars`) goes into a line of its own, one at a time. The pass counts it
-in `skip_reasons` as `queued_as_heavy` and ends without it, so `done: true` does not mean that this file is in
-search. `heavy_files` in `list_folders`, `get_indexing_progress` and `get_operation` names it: `text_mb`,
-`chunks`, `state`, `about` with the time it still needs, and in `exclude` the `update_folder` call that leaves it
-out. If `then` is present, the file is already in search, and excluding it takes `cleanup_orphaned_files` as well.
-
-In `list_operations` the file is an operation of its own, with `detail.trigger` `heavy` and its name in
-`detail.file`, so `active: true` answers truly whether anything is running. `cancel_operation` stops it: what was
-computed is lost, and the file comes back with the next pass or change. To keep it out, use `exclude`.
+characters the model has yet to count (`indexing.heavy_file_chars`) goes into a line of its own, one at a time. The
+pass ends without it, so `done: true` does not mean that this file is in search. `heavy_files` in `list_folders`,
+`get_indexing_progress` and `get_operation` names it: `state`, `done` of `chunks`, `about` with the time it still
+needs, and in `exclude` the `update_folder` call that shuts it out, ready to be made. It is no operation of its own, and
+`cancel_operation` does not stop it: to keep it out, make that call.
 
 A restart of the engine starts such a file over; until it is done, search answers from its former version. Look
 at `heavy_files` before you restart. If the person switches the computer off every day and `about` says longer
@@ -421,38 +406,9 @@ it is an export or a log.
 **A call that returned is not a job that finished.** Treating the return value as completion is how
 a search gets run against a half-built index and comes back thin — which looks exactly like "there
 is little about this here". `get_operation` carries the final `result` once `done` is true, and
-`status` says how the pass ended: `completed` — no service failed; files the parser refused are
-counted in `result.errored` with their reasons in `result.error_texts`, and leave the status as it
-is; `partial` — the embedder or the store failed on some files, and the rest is in the index;
-`error` — the pass left nothing in the index while something failed, the reason in `error.message`
-and the counts still in `result`. A pass that ended `error` built nothing to search, however
-quickly it finished.
+`status` says how the pass ended: `completed` — files the parser refused are counted in `result.errored` with their reasons in `result.error_texts`; `partial` — the model did not answer for some files or the disk did not tell all, the rest is in the index; `error` — the reason is in `error.message`; `cancelled` — stopped before it began; `aborted` — stopped on its way, and what was done stays. A refusal comes in the answer to the call itself, before any operation starts; `error` of an operation has a `message` and no code.
 
-`error` is also how any background operation ends when its work was refused: a removal with
-nothing to remove, a reindex of a folder nobody watches, a scope another run is walking. The
-refusal names itself in `error.code`, one word such as `not_found` or `scope_busy`; the full list
-is in the description of `get_operation`. An operation that failed by exception carries
-`error.message` and no `code`. Either way, `error` means the operation did not do what it was
-asked, so read the code before you read the counts.
-
-**A file refused for time is named in the pass's errors, and a later pass tries it again.** The
-cut of one file (reading it, parsing it, building its outline) runs in a pool of its own threads
-under two limits. A file whose cut runs longer than `indexing.cut_deadline_s` is refused with a
-`Parse timeout` error; a file that finds no free thread in the pool within `indexing.cut_queue_s`
-is refused with `Parse queue timeout`. Both appear in `result.error_texts` and leave the status of
-the pass as it is, like any other file the parser refused. After `Parse timeout` the same content gets
-three attempts in all, and the error counts them; then the file waits until it changes or a newer
-engine cuts its format differently. The cut is told to stop, and one deep in a single long call hears it
-only when that call returns: until then it keeps its thread and its file is not taken again; the folder's pass, stopping its watch,
-`remove_folder` and `forget_folder` are no longer held by it. A handful of such files on a large
-corpus is a reason to look at those files, not at the engine; many of them at once is a reason to
-read `steps` in the engine's `/api/v1/health` (see its health page) before raising either limit.
-
-**A removal and a `deep_index` over overlapping paths never run together.** The second call is
-refused in its own answer, before any operation starts: `remove_folder` answers
-`deep_index_running`, `deep_index` answers `removal_running`, each with the `operation_id` of the
-one in the way. Nothing is removed or indexed; wait for that operation to end and call again.
-Overlapping means inside the folder, over it, or the folder itself.
+**A file that is not cut in time is named in the pass's errors, and a later pass tries it again.** The limit is `indexing.cut_deadline_s`; the words are «the cut did not finish in …». After three times on the same content the file waits until it changes or its format is cut by a newer version. The cut runs in a process of its own, which is ended, so one such file holds nobody. `get_embedding_errors` names it, `parse_failed`. Many of them at once: read the journal before you raise it.
 
 `cancel_operation` stops cleanly and keeps whatever was already done.
 
@@ -464,8 +420,8 @@ from the engine rather than leaving you to work out the mapping. It refuses the 
 folder wants the path exactly as `list_folders` reports it — not the one you would type.
 
 **A path that does not start at a root is refused by name, and nothing is read or changed.** The
-answer carries `status: "error"`, `error: "path_not_absolute"`, the `tool`, the `argument`, the
-`value` you sent and a `message` saying why. Three forms are refused: a relative path (the engine
+answer carries `status: "error"`, `error: "path_not_absolute"` and a `message` that names the
+argument and the value you sent. Three forms are refused: a relative path (the engine
 would read it against a working directory you cannot see), a path starting with `~` (the home of
 whoever typed it, and the engine may run on another machine), and a path starting with a variable
 left unexpanded — `$NAME`, `${NAME}` or `%NAME%`. Nothing is expanded for you; write the full path
@@ -508,9 +464,8 @@ mcp__<engine>__forget_document(path="/path/to/archive/old_plan.md",
                                reason="superseded by the 2026 rewrite; kept for history")
 ```
 
-The file node is marked, and the mark — reason included — cascades to every node indexed from
-that file: its chunks, the text the extractor laid for it, and the chunks and outline `deep_index`
-built from it. Search excludes
+The file is marked, and the mark — reason included — covers its chunks, the text the extractor laid
+for it and the record memory made from it. Search excludes
 them by default; `include_forgotten: true` on `search` brings them back into the answer. You can
 still open the file directly, and the audit trail can find it again.
 
@@ -529,13 +484,11 @@ trail with the reason and the time.
 
 | `status` | What it means |
 |---|---|
-| `forgotten`, `restored` | done. If the file was being written at that moment, `message` says that whatever the write adds follows by itself |
-| `partial` | `nodes_left` records were not reached; make the same call again |
-| `in_progress` | the work is longer than one call and goes on. The same call later tells the outcome |
+| `forgotten` | none of them answers from this moment. With `operation_id` the marks in the store are still being put; `message` says if some are left |
+| `restored` | done |
+| `in_progress` | a long return goes on; `get_operation` by its `operation_id` says when it is over |
+| `partial` | a return stopped half way: some files are still forgotten, call it again |
 | `no_match`, `not_forgotten` | nothing to do: the file is forgotten already or unknown, or it was not forgotten |
-
-`partial` comes from the two document calls. The folder calls count the files being written at that
-moment in `still_written`; those finish by themselves.
 
 **Write the reason for the person who finds it in a year** — same discipline, and the same
 worked examples, as for correcting a memory: [memory](memory.md) § Write the reason.
@@ -544,8 +497,11 @@ worked examples, as for correcting a memory: [memory](memory.md) § Write the re
 it is edited, re-indexed, `force_reindex`-ed, or deleted and written back under the same path —
 which is how sync tools often save — so there is nothing to re-run after any of these. Calling
 `forget_document` again on a forgotten file answers `no_match`, and that is correct: it is
-already forgotten. Two things do end it. Moving the file to a new path makes a new document that
-is visible like any other, and `remove_folder` removes forgotten files along with the rest.
+already forgotten. Moving a note or a source file to a new path makes a new document that is visible
+like any other. **A PDF, a Word or an Excel file is known by its bytes:** moved, it stays forgotten,
+and a copy of it anywhere falls silent too, until it is given another content. Both stand in
+`list_forgotten_documents`, and `restore_document` brings them back. `remove_folder` removes
+forgotten files along with the rest.
 
 **And do not forget a document you have not read** — "looks old" and "is superseded" are
 different claims, and only one of them survives someone asking why the answer disappeared.

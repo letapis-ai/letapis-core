@@ -46,36 +46,31 @@ The same thing, on the command line, for a machine with no screen:
 
 ```bash
 letapis license activate                 # prints the login address, exits 2
-letapis license activate lt_...          # hands over the string, exits 0
-cat string.txt | letapis license activate   # same, without the shell history keeping it
+letapis license activate < string.txt    # hands over the string from a file, exits 0
+pbpaste | letapis license activate       # the same on a Mac, from the clipboard
 ```
+
+The string is taken from the standard input only: written after the command, it is refused.
 
 **Logging in with a string from another key moves this machine onto that licence.** The check
 and the write happen under one lock, so a renewal that started earlier cannot write its older
 licence over the one you just brought. A renewal at start or before an update is different: it
 never moves the machine to another key, and a licence for someone else's key is refused there.
 
-**A refused login says why, in a sentence of its own, on stderr, and exits `1`.** After the
-sentence comes a line with the state and a short fingerprint of the string, never the string
-itself. Whatever licence was on disk stays exactly as it was.
+**A refused login says why in a sentence of its own, on stderr, and exits `1`.** The string itself is
+never printed. Whatever licence was on disk stays exactly as it was.
 
-| State | What the sentence says | What it asks of you |
-|---|---|---|
-| `token_rejected` | the string was not accepted; a string works once, and a second machine using the same one looks exactly like this | log in again for a fresh string |
-| `token_expired` | the term of the token on this machine ran out | log in again with a fresh string |
-| `expired` | the licence has run out | renew it, then log in again |
-| `revoked` | the licence has been stopped | contact us |
-| `unknown_license` | the service does not know this licence | contact us |
-| `disabled` | the licence is switched off for this machine; nothing was saved | contact us |
-| `signature_invalid` | the licence document handed over is not one of ours; nothing was saved | contact us |
-| `unknown_key_id` | the licence is signed by a key this build does not know; nothing was saved | contact us |
-| `malformed` | the licence document the service answered with is not readable; nothing was saved | contact us |
-| `malformed`, the answer accepted but the disk refused it | the licence could not be saved on this machine | check the licence directory's permissions and free space, then log in again |
-| `server_error` | the service could not be reached, or answered badly; nothing was saved | check the connection and try again |
-| `no_license` | there is no licence on this machine and the service gave none to store; nothing was saved | the sentence names no next step |
-
-A state this list does not name gets one general sentence: logging in did not work, nothing was
-saved, try again, then contact us.
+| What the sentence says | What it asks of you |
+|---|---|
+| *That string was not accepted. It may have been used already: a string works once.* | log in again for a fresh string |
+| *This licence has run out. Renew it, then log in again.* | renew it, then log in again |
+| *This licence has been stopped. Contact us.* | contact us |
+| *We do not know this licence. Contact us.* | contact us |
+| *The licence document we were handed is not one of ours. Nothing was saved.* | contact us: this is on our side |
+| *The licence is signed by a key this build does not know. Nothing was saved.* | contact us |
+| *The licence document the service answered with is not readable. Nothing was saved.* | contact us |
+| *The licence the service accepted could not be saved on this machine.* | check the licence directory's permissions and free space, then log in again |
+| *The licence service could not be reached, or answered badly. Nothing was saved.* | check the connection and try again |
 
 ## Checking that it took
 
@@ -116,27 +111,23 @@ again.
 
 The engine refuses with a sentence:
 
-| What you read | What happened | What to do |
-|---|---|---|
-| *this machine has not been logged in yet* | nothing has been handed over — the engine has never been to the service | activate it, above |
-| *the licence service could not be reached, and there is nothing on this machine to fall back on* | we went, nobody answered, and no licence is stored here yet | put the machine on the network |
-| *this machine has been unable to reach us for too long* | the 7 days ran out while offline | put the machine on the network |
-| *the string this machine holds was not accepted* | the service said no — a copy may have renewed it first | log in again |
-| *the licence ran out* | the licence has expired | renew it and start again |
-| *the licence was revoked* | the owner's licence was stopped | contact us |
-| *the licence service does not know this licence* | the service has no such licence | contact us |
-| *the licence documents are damaged* | the licence files on this machine cannot be parsed | remove the licence directory and activate again |
-| *the licence documents were not signed by us, or were edited after signing* | the licence files on this machine fail their signature | remove the licence directory and activate again |
-| *the licence is being rewritten at this very moment* | the panel or a second engine is saving a fresh copy right now | start again in a few seconds; nothing needs to be removed |
-| *the licence documents cannot be read by the user running the engine* | the files exist but their owner or permissions keep the engine out | give the licence directory and its files to the user that starts the engine |
-| *the licence service sent a licence this engine did not accept* | the service's answer failed the engine's checks; nothing was written | try again shortly; nothing needs to be removed |
-| *the licence service sent an answer this build cannot use* | the answer was incomplete; nothing was written | try again shortly; contact us if it persists |
-| *the licence service answered with a licence that belongs to someone else* | the service's answer was for another key; nothing was written | contact us |
-| *the licence service could not verify this licence* | the service itself refused to vouch for it | contact us; nothing needs to be removed |
-| *the licence is signed with a key this build does not know* | the engine is older than the licence | update the engine |
-| *this machine's clock disagrees with real time* | the licence looks as if it came from the future | fix the system clock and start again |
-| *our licence service answered, but is unwell* | the fault is on our side | try again shortly |
-| *this build was assembled without a licence server and cannot be used* | the kit was built without a login address | the kit is faulty; configuration cannot fix it |
+The engine stops before it listens, and the words stand in its log behind `letapis: stopped:`.
+
+| What you read | What to do |
+|---|---|
+| *this machine has not been logged in yet* | run `letapis license activate`; it prints the address to open in a browser and takes the string that page gives you back |
+| *the licence service gave no answer to use, and there is nothing on this machine to fall back on* | connect this machine to the network and start again |
+| *this machine has been unable to reach us for too long* | connect it to the network and start again. The licence itself is fine: the engine has not been able to check in |
+| *the string this machine holds was not accepted* | run `letapis license activate` and log in again. A string works once, so this is also what a second copy of this install looks like |
+| *the licence ran out* | renew it and start again |
+| *the licence was revoked* | contact us to have it restored |
+| *the licence service does not know this licence* | contact us |
+| *the licence documents are damaged* | remove the licence directory and run `letapis license activate` again |
+| *the licence documents were not signed by us, or were edited after signing* | remove the licence directory and run `letapis license activate` again. If it happens twice, contact us |
+| *the licence service could not verify this licence* | contact us. Nothing on this machine needs to be removed |
+| *the licence is signed with a key this build does not know* | this binary is older than the licence. Update the engine and start again |
+| *the licence is being rewritten at this very moment* | another process on this machine is saving a fresh copy of the licence. Start again in a few seconds |
+| *the licence documents cannot be read by the user running the engine* | check that the licence directory and the files in it are readable by the user that starts the engine |
 
 Only the two rows about damaged or unsigned documents ask you to remove the licence directory.
 Every other refusal leaves a working licence in place, and removing it would only force a new

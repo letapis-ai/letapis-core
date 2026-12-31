@@ -21,30 +21,15 @@
 server:
   host: "127.0.0.1"
   port: 3131                    # the panel's engine card checks this port
-  name: "letapis"               # [default]
   api_keys: []                  # [default] empty = no key required; to require one: [{key: pick-your-own}], see ONBOARDING §8
-  cors_origins: ["*"]           # [default] web pages allowed to read the answers, by address; "*" = any
   # loop_stall_seconds: 3.0     # [default] seconds the engine's event loop may stand still before the engine writes the stack it
   #                             # stands in (log line `loop.stalled`); never less than 0.5; 0 = off
-  # log_rotation_backup_count: 7  # [default] days of the engine's own journal, `<data_dir>/logs/engine.log`, kept on disk; the file
-  #                             # rotates at midnight and the oldest day goes first, so this is a ceiling on its size at any log level; at least 1
-  # switch_interval_seconds: 0.0002  # [default] seconds between two checks of a thread that holds the interpreter's lock, set at
-  #                             # start so a cut of a big file lets the event loop back in sooner; 0 = leave the interpreter's own 0.005;
-  #                             # otherwise 0.0001 to 0.05
-  # gc_thresholds: [20000, 50, 50]  # [default] when the garbage collector runs a full collection, set at start: three whole numbers,
-  #                             # the first 100 to 1000000, the other two 1 to 1000; [] = leave the interpreter's own
 
 qdrant:
   url: "http://127.0.0.1:6333"
-  prefer_grpc: true             # gRPC for the data path; the URL above stays the REST address
-  grpc_port: 6334               # required whenever prefer_grpc is on
-  hnsw_ef: 256                  # [default] search-time graph exploration: higher = better recall, slower
-  # max_response_bytes: 67108864  # [default] the biggest answer taken from the store, 64 MiB, at most 128 MiB; a bigger one is refused
-  #                               # with an error naming the request and the size. Acts over gRPC only: with prefer_grpc: false the
-  #                               # answer is read whole and the engine says so in its log at start
+  grpc_port: 6334               # the data path goes over it
 
 embeddings:
-  provider: openai              # llama-server speaks the OpenAI shape (/v1/embeddings)
   api_url: http://127.0.0.1:12436
   model: harrier-0.6b           # the alias the embedder was started with, not a file path
   dimensions: 1024              # [default] must match the model; changing it means reindexing everything
@@ -57,8 +42,6 @@ embeddings:
   #                             # config is refused when it loads — part of a text would fit no call at all
   chars_per_token: 2            # [default] how text length is estimated before tokenising
   chunk_size: 1024              # [default] characters per chunk; with the ratio above, ~512 tokens
-  chunk_overlap: 128            # [default] characters shared between neighbouring chunks
-  timeout_seconds: 300          # a large batch on a cold model can take minutes
   sender_workers: 1             # one sender: the embedder runs a single slot (--parallel 1)
 
 reranker:
@@ -70,20 +53,17 @@ reranker:
   max_doc_chars: 4096           # longer documents are truncated for scoring, not skipped
 
 search:
-  # A ceiling on results when a request does not ask for a number; the engine's default is 5.
+  # A ceiling on results when a request does not ask for a number; the engine's default is 10.
   # The tail is also cut after reranking by the shape of the score curve, so an answer is often
   # shorter than this; a shaky top score is the exception, and then the whole set comes back.
   # Raise it if your questions have list-shaped answers.
   default_limit: 3
-  rrf_k: 60                     # [default] rank-fusion constant; how sharply top ranks outweigh the tail
   # The reranker reads chunks of the candidate files, not one excerpt per file; a file takes the score
   # of its best chunk, and that chunk is the one shown in the answer.
-  # rerank_chunk_pool: 50         # [default] chunks, closest by embedding, offered to the reranker per query; 0 = one excerpt per file, as before 26.1204.1
-  # rerank_bm25_chunks: 5         # [default] keyword-matched chunks added to those; 0 = none
-  # One similarity floor applies to every query, whatever its length. Candidates from the
-  # vector branch that score below it are dropped before the two branches are merged; the
-  # keyword branch is not affected. A request may still name its own floor for that call.
-  # vector_floor: 0.25
+  # One similarity floor applies to every query, whatever its length. Candidates found by meaning
+  # that score below it are dropped before the two halves of the search are merged; the
+  # keyword half is not affected. A request may still name its own floor for that call.
+  # vector_floor: 0.25            # [default] 0 to 1; 0 = nothing is dropped
   #
   # The default suits prose and code that use the words a reader would ask with. Material
   # whose wording differs from the questions put to it — transcripts, notes in a second
@@ -93,26 +73,21 @@ search:
   # Passing an `instruction` alongside the query helps for the cross-language case.
 
 # The extractor: a separate program that reads documents for the engine — PDFs, spreadsheets,
-# presentations, LibreOffice and Apple documents; scans only with its optional reader for them. Without a url it is off. Needs engine 26.1224.1 or newer. Keynote: 26.1226.1 or newer.
+# presentations, LibreOffice and Apple documents, EPUB, Kindle and DjVu; scans only with its optional
+# reader for them. Without a url it is off.
+#
 # reading:
 #   url: "http://127.0.0.1:8100"  # all that is needed: the engine asks the extractor which formats it reads
-#   parsers: {}                 # [default] formats the engine would read itself, given to the extractor: {".docx": extract, ".eml": extract}
-#                               # keys and certificates go to it only by a line here; Keynote documents (.key) need none, and a line for .key sends keys too
-#   timeout: 30.0               # [default] seconds the extractor may keep silent; a file on its way may take longer while it moves
-#   retry_cooldown_s: 30.0      # [default] seconds the engine waits after a failed call before it calls again
-#   task_poll_s: 60.0           # [default] seconds between two looks at the extractor when no event comes: its readers, the files sent, the files waiting
+#   parsers: {}                   # [default] a format the engine would read itself, given to the extractor: {".eml": extract}
+#                                 # a line for `.key` is refused: presentations of Keynote go to the extractor on their own, and keys never do
+#   timeout: 30.0                 # [default] seconds the extractor may keep silent; a file on its way may take longer while it moves
 
 indexing:
-  max_active_folders: 3         # [default] folders indexed at once; each one loads the embedder
-  scan_max_files: 50            # [default] how much of the quick "has this changed" pass runs at once
-  index_max_files: 10           # [default] how much of the parse-and-store pass runs at once
   # cut_deadline_s: 600         # [default] seconds the cut of ONE file (read, parse, outline) may run in a thread before the file is
-  #                             # refused with `Parse timeout`; tried three times on the same content. A limit for a handler that never returns
-  # cut_queue_s: 300            # [default] seconds the cut of ONE file may wait for a free thread of the cut pool before it is refused
-  #                             # with `Parse queue timeout`
-  # heavy_file_chars: 1048576   # [default] a file with more text than this many characters is embedded apart, one such file at a time,
-  #                             # so the others do not wait behind it; 0 = no file is set apart
-  # cut_threads:                # [default] unset = index_max_files plus 6; threads of the pool that cuts files
+  #                             # refused with `the cut did not finish in …`; tried three times on the same content. A limit for a handler that never returns
+  # heavy_file_chars: 1048576   # [default] a file with more text than this many characters is embedded apart, one at a time, so the
+  #                             # others do not wait behind it; 0 = no file is set apart
+  # cut_threads:                # [default] unset = as many threads as the index runs at once, plus six
   exclude_patterns:             # what never earns a place in the index, on top of a
                                 # watched folder's own exclusions
     - "*.lock"

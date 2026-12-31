@@ -5,13 +5,11 @@ cannot. This page is what each one means, and which of them change how you shoul
 else in the result.
 
 
-## `error: unknown_argument` — nothing was done
+## `unknown_parameter`, `bad_arguments` — nothing was done
 
-The call named an argument the tool does not have. `unknown_arguments` are the names it did not know,
-`known_arguments` is everything it reads, and `similar` is a guess from the spelling, given only when there is
-one. Fix the name and call again. `index_folder`, `update_folder`, `remove_folder` and `force_reindex` say the
-same as `unknown_settings`, with the names it reads in `known_settings`, and no operation is started. The HTTP status
-of either refusal is 200.
+The call named an argument the tool does not have, or gave it a value that does not read. The bridge answers
+`status: "unknown_parameter"`, the engine itself `status: "error"` with `error: "bad_arguments"`; `message` says
+which argument it was. Nothing was read or changed. Fix the name and call again.
 
 ## `hint` — read this before the results
 
@@ -33,12 +31,11 @@ hint: Results are BM25-only: no vector candidate cleared the engine's `vector_fl
 failed on the vector search, so the semantic half never ran:
 
 ```
-hint: Answered by keyword matching alone: the embedding service failed on the query vector,
-      so the semantic arm did not run. Cause: <the service's error>
+hint: Answered by keyword matching alone: <why>
 ```
 
-When the keyword search failed too, the hint opens with `No search path answered:` and names both
-failures. The empty result under it says nothing about the corpus.
+When the keyword search failed too, the call is refused with the reason, and there is no empty list
+to misread.
 
 **Why that is worse than an empty answer.** Two searches run on every query: one by meaning, one
 by literal words. When the meaning half returns nothing, the word half answers alone — and on a
@@ -59,7 +56,7 @@ result as a text match.
 **The other half can fail too**, and then the answer came by meaning alone:
 
 ```
-hint: Answered by meaning alone: the keyword search failed, so an exact word or name may be
+hint: Answered by meaning alone: the search by words failed, so what has the exact word or name may be
       missing here. Cause: <the store's error>
 ```
 
@@ -67,21 +64,18 @@ hint: Answered by meaning alone: the keyword search failed, so an exact word or 
 |---|---|
 | `Answered by meaning alone` | an exact word or name may be missing: ask again before concluding it is not there |
 | `The search by meaning found nothing and …` | this is not "no match": half of the search was lost. Ask again |
-| `No search path answered` | nothing was searched: ask again later and tell the person |
 
-An engine with embeddings switched off has the keyword search only. When that fails, the answer is
-`status: "error"`, with the cause in `message`.
+An engine with no model of vectors has the keyword search only. When that fails, the call is refused.
 
-**A file in the place you searched is not indexed yet:**
+**The place you searched is not indexed whole:** `folders_partial` names the folders and what each one lacks, and
+beside an empty answer the hint says so:
 
 ```
-hint: Not everything in this folder is indexed yet: list_folders without `folder` names the file;
-      ask the person whether it is needed.
+hint: The index does not have the whole of what was searched, see `folders_partial`. …
 ```
 
-The line comes only with a search narrowed by `folder` or `groups`. Do not read the absence of something
-there as an answer. `heavy_files` in `list_folders` names the file, says how long it still needs, and holds
-the call that leaves it out.
+Do not read the absence of something there as an answer. `heavy_files` in `list_folders` names a file that is
+counted apart, says how long it still needs, and holds the call that leaves it out.
 
 ## An episode in a search result
 
@@ -98,12 +92,13 @@ another spreads, and they can contradict outright — the row holding the highes
 the lowest `rerank_score` and sit last. A position is a claim by one measure. Name the measure that
 made it before you trust it.
 
-**A flat answer is cured by narrowing the scope, not by rephrasing.** Restrict `folder` / `groups` to
-where the material lives. Synonym-hunting changes the wording, not the shape.
+**A flat answer is cured by narrowing the scope first.** Restrict `folder` / `groups` to where the
+material lives; synonyms change the wording, not the shape. Rephrase when the scope is already right
+and the first files do not hold the answer.
 
 | Field | Spread means |
 |---|---|
-| `rerank_score` | the only scale falling near zero; extremes informative, middle not |
+| `rerank_score` | the only scale falling near zero; a small score speaks against a file only when the first one has `0.95` or more |
 | `similarity` | a cosine; an absent subject can still show 0.3–0.5, so its **presence** says more than its size |
 | `relevance` | can be the separator when the cross-encoder is flat |
 | `rrf_score` | a function of POSITION — never read as quality |
@@ -131,9 +126,8 @@ only — the keyword chunk carries none.
 
 **Which chunk the row shows.** When the reranker is on, the shown chunk is the
 one the cross-encoder judged the best answer to your query, not the one closest
-by embedding. The reranker reads up to `search.rerank_chunk_pool` chunks of the
-candidate files (the closest by embedding, 50 by default) plus
-`search.rerank_bm25_chunks` keyword-matched chunks per query (5 by default); a
+by embedding. The reranker reads up to 50 chunks of the candidate files, the closest by
+embedding, plus 5 keyword-matched ones; these are not settings. A
 file is scored by its best chunk and appears once, with that chunk in
 `chunk_text`. The row's `rerank_score` is that chunk's score. With
 `use_reranker: false`, or no reranker configured, the shown chunk is the one
@@ -144,6 +138,31 @@ The pair appears only when there is a second chunk to show: a row whose file
 matched by meaning only, or whose shown chunk is itself the keyword match,
 carries no `word_chunk_*` keys. As with the other named-scale fields, absent
 means "nothing to add", never a measured zero.
+
+## `also_at` — where else in the same file to look
+
+A file answers with one chunk, and the place you asked for is often another one: a file that names the
+thing in its header and does it two hundred lines below shows the header. `also_at` names up to two
+other places of that file that match your question, best first, by `lines` and `section`:
+
+```json
+"also_at": [{"lines": "842-851", "section": "tests.a_lost_list"}, {"lines": "417-436", "section": "Book.is_written"}]
+```
+
+Their text is not in the answer. **Before you decide that a right-looking file does not hold the
+answer, open it at those lines** (`Read` with `offset` and `limit`, on the path in `id`). It is cheaper
+than another search. Not there either, and the file still looks right — look further inside it, by grep
+or by reading.
+
+What it does not promise:
+
+- More places may match than are named. `chunks_matched` is a lower bound, and it counts the shown chunk
+  too.
+- The reranker may not have read a named place, and the row does not say so: it may be about something
+  else.
+- The lines are those of the text in the index. In a file edited a moment ago they may have moved.
+- No `also_at` does not mean the file has no other matching place: with `chunks_matched` above 1 there
+  may be some. An older build names none at all.
 
 ## A lone number verifies nothing — check it against its neighbour
 
@@ -163,17 +182,14 @@ be non-zero if nothing was counted, so a zero counter next to a live rate means 
 
 | The hint says | What to do |
 |---|---|
-| `The reranker gave no verdict on N of these M results, whole or in part (cause: …)` | read those without `rerank_score` too |
-| `Up to N more results without the reranker's verdict did not fit the limit` | raise `limit` |
-| `The reranker judged nothing here (cause: …)` | judge the order yourself: it is the order of the merge, and no tail was cut |
-| `… more went unread with the cut tail` | if you need them all, ask with `autocut: false` |
+| `The reranker did not judge N of M pieces: files known only by them stand last, and the tail is not cut off` | read those without `rerank_score` too |
+| `The reranker judged nothing, and the answer stands in the order of the merge` | judge the order yourself |
 
 ## `fused` in the hint — a signal from below only, and it is capped
 
-The hint prints `fused: N → limit: M → returned: K`. When the reranker left results unjudged, the chain names
-`limit on judged` and `autocut` as separate links. `N` is the size of the merge, and it is
-**bounded above by `4 × limit`**: each arm fetches `limit × branch_candidates_per_result`
-(a setting, default 2), and the merge is built from two such lists.
+The hint prints `fused: N → limit: M → returned: K`. `N` is the size of the merge, and it is
+**bounded above by `4 × limit`**: each arm fetches twice the `limit`, and the merge is built from
+two such lists.
 
 Three consequences, and skipping any of them makes the number lie:
 
@@ -181,7 +197,7 @@ Three consequences, and skipping any of them makes the number lie:
    `limit 3` returned **12 of 12** — the arms hand over their quota for any rubbish.
 2. `fused` is comparable across queries only at the same `limit`, and the actual `limit` is
    printed in the hint itself. Check it before comparing, not after. Beyond the ceiling, the pool
-   width also decides whether `rrf_min_score` and the vector floor can fire at all — so two
+   width also decides whether the vector floor can fire at all — so two
    queries at different limits are incomparable in their CONTENT as well.
 3. Below the ceiling it means "at least one arm handed over less than its quota", and there
    are three reasons for that: few documents match by words, vector candidates sit under the
@@ -206,7 +222,6 @@ what tells you otherwise, and it arrives without being asked for.
 | `before` | the previous heading in the outline — **often the heading that CONTAINS your excerpt**, in which case it repeats the second-to-last name in `section_path`. Not necessarily a section beside yours either |
 | `section_continues` | `true`, and never anything else: the excerpt stopped before its own section did |
 | `after_is_inside_this_section` | `true`: the heading `after` names is nested inside the excerpt's own section, so that section has NOT ended |
-| `section_end_unknown` | `true`: the excerpt carried no end line, so whether it read its section out was never established |
 | `outline_truncated` | `true`: the stored outline hit the 2000-heading cap, so every count in this field covers a PART of the file |
 
 **`after` is the one to read first.** `"7 of 43"` with an `after` naming a heading you have not
@@ -246,16 +261,14 @@ subheadings, no `section_continues` means "you read as far as the next heading" 
 small part of the section as the page reads. In parsed code, where the outline genuinely nests, a
 class runs to the end of the class and the key means what it looks like.
 
-### Three keys arrive only when the obvious reading is wrong
+### Two keys arrive only when the obvious reading is wrong
 
-`after_is_inside_this_section`, `section_end_unknown` and `outline_truncated` are marks, not
-descriptions. Each is present in one state and absent in the other, and the state it marks is the
+`after_is_inside_this_section` and `outline_truncated` are marks, not descriptions. Each is present in one state and absent in the other, and the state it marks is the
 one where the reading a stranger brings to the answer is false:
 
 | You see | It means | Without it |
 |---|---|---|
 | `after_is_inside_this_section: true` | the next heading is nested in your own section — it has not ended | `after` is the section beside yours, which is what you assumed |
-| `section_end_unknown: true` | there was no end line to compare, so nobody asked whether you read the section out | you read it out (or `section_continues` says you did not) |
 | `outline_truncated: true` | the outline was cut at the cap; counts here cover part of the file | the outline is the whole file |
 
 They are never sent as `false`. That is deliberate rather than an omission: the unmarked reading
@@ -267,9 +280,8 @@ Which also means the silence is doing work, and copying these keys into your own
 `false` throws that work away.
 
 **How you can tell what a missing key means differs between them, and one way is sturdier than
-the other.** For `section_end_unknown` and `outline_truncated` the keys around them move with the
-state: `section_continues: true` on a neighbouring hit, `position` shifting to `"8 of at least
-2000"` — an empty place is legible against a full one.
+the other.** For `outline_truncated` a key beside it moves with the state: `position` names the count of the
+file rather than of the list, `"8 of 2500"`.
 
 `after_is_inside_this_section` has no such neighbour. `after` reads the same in both worlds, and
 nothing else in the answer moves with it, so its absence is readable on one thing only: the key's
@@ -290,34 +302,23 @@ one it was added for, and the second state is where a confident misreading comes
 | `position` | never, as long as the field itself is there. Above the first heading it takes its other shape, `"start of page, 43 sections"` | — |
 | `before` | this IS the page's first heading, or the excerpt sits above it | not that no text precedes the excerpt |
 | `after` | no FURTHER HEADING follows in the stored outline — and `outline_truncated` beside it tells you whether "stored" and "in the file" are the same thing here | **not that the page ends here.** Body text under the last heading runs on for as long as it likes, and nothing in this field measures it |
-| `section_continues` | the excerpt reached its section's end — or it has no enclosing section at all, being above the first heading. A missing end line is reported separately, as `section_end_unknown: true` | above the first heading, not that anything was checked |
-
-A corpus indexed by an older engine is where the missing end line comes from; on anything a
-current engine indexed the line is there, so `section_end_unknown` is a mark you will rarely see
-and should trust completely when you do.
+| `section_continues` | the excerpt reached its section's end — or it has no enclosing section at all, being above the first heading | above the first heading, not that anything was checked |
 
 **The outline is stored up to 2000 headings per file, and past that limit every count here covers
 part of the file.** `position`, and whether there is an `after` at all, are over the STORED
 headings rather than the page's. The answer says when that has happened:
 
 - every hit from it carries `outline_truncated: true`, and `position` states what it actually
-  knows: `"8 of 2500"` where the file's heading count was stored, `"8 of at least 2000"` where it
-  was not — an index written before the count existed reads the outline stopping exactly at the
-  cap and reports a floor rather than a number it cannot back.
+  knows: `"8 of 2500"`, the count of the whole file.
 - an excerpt from PAST the cut is not placed at all. It carries `outline_truncated: true` and
   `position: "past the 2000 stored headings"`, and no `section`, `before`, `after` or
   `section_continues` — because nothing about where it sits is known.
 
-A file with exactly 2000 headings, indexed before the heading count was stored, cannot be told
-apart from a longer file cut at the limit, so its hits arrive with `outline_truncated: true` and
-`"N of at least 2000"`. A file that size is generated — an export, a merged changelog — and
-reindexing it stores the count, after which the answer is exact.
 
 **The whole field can be absent, and that is a different fact from a missing key.** It happens
 when the hit IS the file rather than a piece of it — a whole-file hit has no place inside the
 file, so there is nothing to name; when the file has no headings for a reader to be placed among,
-which is the ordinary answer for data files; when the corpus was indexed before outlines were
-stored and has none to answer from; and when the lookup that fetches them fails. None of these is
+which is the ordinary answer for data files; and when the lookup that fetches them fails. None of these is
 an error, and none of them says the page is short.
 
 ### It describes the page's shape, and nothing about what is written there
@@ -343,6 +344,8 @@ field did not tell you.
 **In a PDF read by the extractor the entries can be the document's own bookmarks.** The text is cut by size and
 not at them, so `section` names the chapter most lines of the excerpt stand in; the excerpt may open
 with the end of `before` or run on into `after`.
+
+A hit in a book may carry its page: `page` — the piece stands on it, `pages` — it begins on the first and ends on the second, `pages_within` — somewhere in these. They are counted from the first page of the file, and the printed number may differ. `chapters_by_analysis` — the author left no bookmarks, and the chapters were found by the look of the text: do not quote them as the author's.
 
 **How good the naming is depends entirely on the material:**
 
@@ -376,10 +379,9 @@ the reader does not count pages, and under `structural_context: false`.
 ## `folders_unreachable` — records kept because a folder does not answer
 
 An answer names folders here when the engine could not look into them: a folder it may not open, a disk that is
-not mounted, a link to such a place, a watched folder that was renamed. Their records stay in the answer and in
-the index, not dropped as if the files had been deleted. The cleanup answers with the same field, and
-`folders_unreachable_hint` says what to do: open the folder or connect its disk; if it is gone for good, stop
-watching it, add it to the ignore patterns of its watch, or delete the link.
+not mounted, a watched folder that was renamed. Their records stay in the answer and in the index, not dropped as if
+the files had been deleted. The cleanup answers with the same field. Connect the disk or open the folder; if it is
+gone for good, `remove_folder` takes it out.
 
 ## `saved` — a ceiling on what answering cost you, not a saving
 
@@ -404,22 +406,14 @@ has a stored size, or the answer is no smaller than the files it stands for.
 | Field | What it actually tells you |
 |---|---|
 | `symbol_found_on_disk` | **reads as a claim about the disk; is a claim about the files this lookup handed to a reader.** `true` means such a file carries the name — as a definition, a call, a read, a string, or only as text its reader took nothing from: a form the reader does not record, a name written in a comment, a file the reader gave up on. So `true` beside every list empty is a real answer, and `narrowed_by` names why nothing was listed. `false` speaks only for files handed to a reader: a name written in a language with no extractor returns `false` while sitting in those files many times over — `unread` and `narrowed_by` below are what tell you that is what happened |
-| `hint` | the one that carries the real reason — an extension with no extractor, a scan narrowed before it began, or a file its reader took nothing from. It opens with `NOT FULLY SCANNED` when the zero speaks for part of what is on disk rather than all of it. Without it the flag above misleads |
+| `hint` | the one that carries the real reason. What it says and what to do: «The callers are not all of `X`» — calls of namesakes are among them, take those marked `in_scope`; «Besides the calls, `readers` has 5» — these places break on a rename too; «`mentions` has 201, the first 200 are listed» — the list is cut; «The lists are not whole for `.rs`» — see `skipped_on_purpose`; «It is a key of a registry» — see `registrations`; «No calls found. That is not «unused»» — somebody needs the name another way |
 | `readers` · `reader_count` | places that **read** the name instead of calling it: a constant, an attribute taken off an object, a name pulled in by an import, a type named in a signature. One record per file and enclosing scope, with the lines, so one file can hold several records; `reader_count` counts records, not files. `hint` gives the number of files and places |
-| `candidate_source` | which way the files to read were found — `ripgrep` when it is on the `PATH`, a walk of the index otherwise. The answer is the same either way; what changes is how long you wait for it |
-| `caller_count` vs `call_site_count` | distinct callers against distinct places. One caller invoking a symbol three times reads as `1` and `3`; take the first for "one place" and you miss two |
+| `caller_count` vs `call_site_count` | rows against places. One function stands in several rows if it calls different definitions of the name; count places by the second |
 | `definitions` | **count them yourself.** More than one definition of the same name is worth reading whichever language you are in |
 | `ambiguous` | fires when a name lives on several *types*. In languages where free functions all sit at module level it stays `false` even with several definitions — so it is not a general duplicate detector |
 | `scope_relation` | present on each caller **when a scope was given**. `scope` selects among definitions and cannot select among callers, so the list can hold call sites belonging to other types; this field says which is which |
 
-**Two refusals arrive as `status` rather than as an answer, and in both the call-map lists come back
-`null` rather than `[]`.** `scope_required` is an unscoped lookup too broad to answer precisely; it
-asks you to narrow with `folder` or `groups`, and `folders` carries the per-folder tally — the one
-field a refusal does hand you. `hidden_folder_not_revealed` is a `folder` naming a directory inside
-a hidden watched folder that the call did not name in `reveal`; `message` carries the path and the
-parameter that opens it, and names any watch of its own under that folder, because those are the
-paths the call map can already read. Neither says anything about the corpus, so read the `null` as
-the refusal and not as an empty list.
+**A refusal has `status: "error"` and its name in `error`, and the call-map lists come back `null` rather than `[]`.** `scope_required` — too many files to read: narrow with `folder` or `groups`; `folders` carries the tally per folder. `hidden_folder_not_revealed` — `folder` names a hidden folder the call did not name in `reveal`; `folder_not_indexed` — a place in no watched folder. None says anything about the corpus.
 
 **`callers: []` and `readers: []` are different facts, and the pair is the one to read first.**
 `callers` answers "who invokes this"; `readers` answers "who depends on its value". A zero in the
@@ -440,15 +434,14 @@ field at all, so its absence is the ordinary case and reads "a real call, not a 
 |---|---|
 | `unread` | an extension with no extractor: `{extension, files, with_the_name}` — how many such files were scanned and how many of them carry your name. A non-zero `with_the_name` means the empty `callers` speaks only for what was read |
 | `unparsed` | files that were opened and whose reader gave up: `{extension, files, with_the_name}`. Different from `unread`: there the language is unknown, here the file is. `with_the_name` counts the files that write the name itself — a file can be opened for a name it never writes, when a framework reading looks for a related one — and only those are said to carry the name. Such a file is also counted under `nothing_taken` in `narrowed_by`, and `symbol_found_on_disk` is `true` |
-| `skipped_on_purpose` | what a reading leaves out by design, one record per extension and kind: `{extension, files, not_reported, why, extension_contributed}`. `not_reported` names the kind of construct the reading does not report — a call through a function value, the implementation an interface call reaches, a template instantiation — and `why` says why a reading of the file cannot see it. `files` counts the files of that extension that carry your name. `extension_contributed` is `true` when any file of that extension put something into this answer, so the lists above are partial for those files rather than empty; it says nothing about each file on its own. `hint` sums the records up under `READ IN PART`: one paragraph per extension, or per group of extensions with the same list and the same file counts. Where the records of one extension carry different counts, each item keeps its own: the counts are not added up, because the records do not say which file got which reading. When the change you are about to make depends on that kind of construct, check it by hand |
+| `skipped_on_purpose` | what a reading leaves out by design, one record per extension and kind: `{extension, files, not_reported, why, extension_contributed}`. `not_reported` names the kind of construct the reading does not report — a call through a function value, the implementation an interface call reaches, a template instantiation — and `why` says why a reading of the file cannot see it. `files` counts the files of that extension that carry your name. `extension_contributed` is `true` when any file of that extension put something into this answer, so the lists above are partial for those files rather than empty; it says nothing about each file on its own. `hint` names the languages: «The lists are not whole for `.rs`». When the change you are about to make depends on that kind of construct, check it by hand |
 | `mentions` · `mention_count` | places where the name stands inside a **string** rather than in a call. Never promoted to a call: what a string means is the caller's business |
 | `narrowed_by` | what kept the answer from listing everything: `{by, detail, carried_the_name}`. Some cuts come **before** the scan — a `folder` you named and the watched folders left outside it, a group, a hidden folder, the watch rules of the folder itself, a place read from disk without a watch (`read_without_watch` — `folder` named a directory its covering watch ignores by its rules, a worktree copy being the standing case, or a place a symlink leads to outside the watched root; such a place is read from disk in full, as an area of its own), an extension with no reader (`no_extractor` — an extension named in neither the reader table nor the hand-kept language and format lists falls here too: those files are counted by extension alone and never opened, so their row carries `carried_the_name: null` and says nothing about the name). Two come **after** a file was handed to a reader — a name treated as background noise (`noise_name`), and a name standing in the file with nothing taken from it (`nothing_taken`), a file the reader gave up on included. `carried_the_name` is a number when those files were opened and carry your name, and `null` when they were never opened — such a row says nothing about the name. `read_without_watch` is the one cut that cannot answer `null`: the place was read in full, so the number is real and `0` there reads *looked, and not there* — the silence the other rows are allowed to keep. A number does not by itself decide `symbol_found_on_disk`: beside `noise_name` or `nothing_taken` the files were handed to a reader and the field is `true`; beside `no_extractor` they were matched as text and never parsed, and the field answers from the other files alone |
 
 A zero beside every one of these empty is a zero about the whole folder. A zero beside a non-empty
-one is a zero about a part of it, and the field says which part. **Do not count the empty fields
-to decide which you are holding** — `narrowed_by` fills while all the others stay empty, and that
-is the ordinary shape of a lookup you scoped with `folder`. Read `hint` instead: it opens with
-`NOT FULLY SCANNED` exactly when the answer speaks for a part.
+one is a zero about a part of it, and the field says which part. Read the rows of `narrowed_by` one
+by one: `folder` alone is the ordinary shape of a lookup you scoped yourself; a row with a number in
+`carried_the_name` says that the name stands where the map did not take it.
 
 **`registrations` and `named_at` — the edge a call graph cannot see.**
 
@@ -494,57 +487,36 @@ Each episode carries two numbers, on two different scales:
 The two are not comparable, and a high `similarity` beside a low `rerank_score` is an episode
 that is near the subject without being about it.
 
-Two numbers head the response and belong to the **session**, not to the answer:
 
-| Field | What it measures | What it does **not** mean |
-|---|---|---|
-| `Trust` | a running average over this session of whether recalls found confident matches | nothing about whether *this* answer is correct |
-| `Self-Continuity` | how close this query is to the previous one in the same session | it drops when you change subject, which is normal and not a warning |
-
-Repeat a query verbatim and self-continuity reads 1.00; ask something unrelated and it falls.
-Neither number is a quality signal for the material you got back.
-
-**`memory_barrier` is the one that is.** It appears when nothing crossed the confidence bar:
+**`memory_barrier` says how far to trust the list.** It appears when nothing crossed the confidence bar:
 
 | Value | What came back |
 |---|---|
 | absent | at least one confident match |
 | `uncertain` | only weak matches — worth reading, not worth resting a claim on |
 | `no_match` | nothing about the subject; the list is empty rather than padded with neighbours |
-| `not_measured` | the reranker did not answer: episodes are there in the order the two searches merged them, and nobody judged how close they are. Trust is left as it was |
+| `not_searched` | nothing came, but a part of the search did not run: ask again |
+| `not_measured` | the reranker did not answer: episodes are there in the order the two searches merged them, and nobody judged how close they are |
 
 An answer carrying `uncertain` or `no_match` is telling you its own contents are thin;
 `not_measured` is telling you the judge was away, which is a different thing.
 
 ## What a folder listing tells you beyond paths
 
-`list_folders` is not only "is this indexed". Five of its fields answer questions you would
-otherwise guess at: `active` (whether edits in the folder are heard as they happen; `false` — it answers by what was read before), `files_indexed` and
-`last_update` (zero files or a date months old is a diagnosis), `ignore_patterns` (the most common
-reason a file in a watched folder never appears), `odoo_aware` (which extraction mode decides what
-the call graph can see), and `parser` (the reading the folder named for its files — for a C++
+`list_folders` is not only "is this indexed". Four of its fields answer questions you would
+otherwise guess at: `active` (whether edits in the folder are heard as they happen; `false` — it answers by what was read before), `files_indexed`
+(zero files is a diagnosis), `ignore_patterns` (the most common reason a file in a watched folder never appears),
+and `parser` (the reading the folder named for its files — for a C++
 project, whether its `.h` files are read as C++).
 
-**`files_indexed` follows the corpus, not the last pass.** Every cleanup that runs to the end
-rewrites it from what the store actually holds, so a number that dropped between two readings is
-usually a repair rather than a loss. Read it as an order of magnitude, not as a contract: what a
+**`files_indexed` is counted from the store at every call.** Read it as an order of magnitude, not as a contract: what a
 folder holds on disk, what its patterns admit, and what the engine could parse are three different
 counts, and only the last one is in here.
 
-**Zero files with `not_walked` beside them is not an empty folder.** Nobody has read it yet, and the field says
-why, or that the first walk is still going on. On a folder with files it means that this walk failed, so what is
-in the index may be out of date.
+**Zero files with `not_walked` beside them is not an empty folder.** Nobody can read it now, and the field says
+why. On a folder with files it means that what is in the index may be out of date.
 
-**`index_reasons` says why the last pass cut what it cut.** It is a count per word of the verdict
-the scan reached about each file: `new`, `size_changed`, `hash_changed`, `no_embeddings`,
-`handler_changed`, `handler_version_changed`, `reader_offered` (an extractor can read the file now),
-`text_gone` (the extracted text beside the file is not on the disk any more),
-`cut_retry` (another attempt after `Parse timeout`), `changed_while_read`, `read_error`, `stat_error`, and
-`batch_error` for a batch the store failed to answer. It sits in the whole record of a folder
-(`list_folders` with `folder`, or `full=true`) and in `result.index_reasons` of an indexing pass in
-`get_operation`. A folder you did not touch that keeps coming back with `hash_changed` is being
-rewritten by something on disk; one that comes back with `no_embeddings` is waiting on the
-embedder; a pass with an empty `index_reasons` cut nothing, because every file was already in.
+**`index_reasons` says why a pass read what it read.** It is a count of files per reason, in the `result` of a pass or of a batch of edits in `get_operation`: `new`, `size_changed`, `hash_changed`, `handler_version_changed`, `no_embeddings`, `model_changed`, `tried_again`, `asked_anew`, `text_beside_changed`. A folder you did not touch that keeps coming back with `hash_changed` is being rewritten by something on disk; one with `no_embeddings` is waiting on the model.
 
 **`description` and group tags are free text, and free text outlives its meaning.** A folder
 described as one thing and tagged as another will answer confidently from material that is neither.
@@ -558,19 +530,9 @@ visible — nothing in a later search says it happened.
 
 | Field | Where | What it means |
 |---|---|---|
-| `claims_withdrawn` | `stale_check` | files whose freshness claim this scan took off, so the next ordinary pass reads them again. Zero is the healthy answer |
-| `claims_unreachable` | `stale_check` | the files it could not repair, by path — the one list worth chasing, because those stay broken until someone acts |
-| `folders_recounted` | `cleanup_orphaned_files` | watch records whose `files_indexed` this pass brought back in line with the corpus. Zero means every folder already agreed |
-| `unowned` | `cleanup_orphaned_files` | indexed files that no watched folder takes; removed |
-| `outside_whitelist` | `cleanup_orphaned_files` | indexed files their folder's `file_patterns` no longer take; removed |
-| `forgotten_kept` | `cleanup_orphaned_files`, `force_reindex` | forgotten files whose record was kept rather than deleted, so they stay forgotten: in cleanup, files gone from disk (their chunks are dropped); in `force_reindex`, files read again under their mark. Not counted in `files_removed` / `files_deleted` |
-| `possible_keys_removed` | `deep_index` | files gone from the disk that bore the extension `.key`: each was a key or a Keynote document, and nothing tells which. `possible_keys_removed_from` names the first ten |
-| `moved_to` | `list_folders`, `index_folder`, `force_reindex` | where a watched folder is now, after it was moved |
+| `claims_withdrawn` | `stale_check` | files with a hole that are being read again now. Zero is the healthy answer |
+| `claims_unreachable` | `stale_check` | files that could not be mended this time |
+| `orphaned` · `ignored` · `unowned` · `orphan_chunks` | `cleanup_orphaned_files` | what was removed and why |
+| `folders_unreachable` | `cleanup_orphaned_files` | folders whose disk did not answer: their records stay |
 
-**No row is ever rewritten in place by either of them.** A file is repaired by being read again on
-a later pass, so the corpus answers from the old content until that pass runs — and on a large
-folder that is minutes, not seconds.
-
-`status: "moved"` from `index_folder` or `force_reindex` means the folder was moved after it was
-registered and nothing was done. Remove the old watch with `remove_folder` on the old path, and
-register the new place with `index_folder` on `moved_to`.
+A folder that was moved is refused with `error: "folder_moved"`; `message` names the new place. Give `index_folder` the new place, and with it all that was said of the old one: rules, `parser`, `hidden`, groups.

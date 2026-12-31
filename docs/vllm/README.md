@@ -84,7 +84,6 @@ The engine's `embeddings` section:
 
 ```yaml
 embeddings:
-  provider: "openai"
   api_url: "http://127.0.0.1:12436"
   model: "/absolute/path/to/harrier-oss-v1-0.6b"   # no `~` here — see above
   dimensions: 1024
@@ -92,7 +91,6 @@ embeddings:
   call_batch_tokens: 2048
   chars_per_token: 2
   chunk_size: 1024
-  chunk_overlap: 128
   sender_workers: 1
 ```
 

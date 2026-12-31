@@ -108,6 +108,26 @@ each language reaches different material: the prose language finds the documenta
 finds the implementation. The failure is quiet — a fluent, plausible answer built entirely from
 documentation, with the implementation never considered.
 
+**Looking for code while asking in another language: give both.** Keep the question in `query` and
+put the same question in English into `query_en`:
+
+```python
+mcp__<engine>__search(
+    query="где решается, какой файл отсеять из выдачи",
+    query_en="where is it decided which file is dropped from the results",
+    folder="/path/to/repo")
+```
+
+Each question brings its own candidates, and the second model judges them all by the English one:
+descriptions in your language no longer crowd the code out of the answer. You know a name from the
+code — put it into `query_en` too, as you would into an English question.
+
+**Leave it out when you look for a document, a plan, a decision, a rule or a record of memory.**
+Those are written in their own language, and candidates by the English question take their places,
+those of records of memory first of all. `types: ["episode"]` does not use the field at all.
+
+The answer names `query_en` when it was used. When it was not, the `hint` says why.
+
 ### `instruction` — the same query, a different facet
 
 An instruction tells the embedding model what kind of thing you are after, which is often faster
@@ -140,9 +160,8 @@ there are two kinds of it — by **where** something lives and by **what** it is
 |---|---|
 | `folder` | one indexed folder, by path prefix — `list_folders` gives the valid values |
 | `groups` / `exclude_groups` | folders carrying a tag, and everything except those |
-| `extensions` | file types: `["py", "ts"]` |
+| `extensions` | file types: `["py", "ts"]`. A rule, a guide or a plan that lies in a folder of code: `["md"]`, or the code crowds it out |
 | `types` | node kinds, e.g. files against memory |
-| `scope_id` | a research graph rather than the standing index |
 
 **A corpus can hold two versions of the same framework, and only the path tells them apart.**
 This is the narrowing failure that costs the most, because nothing about the answer looks wrong.
@@ -178,29 +197,26 @@ immediately — they are a search-time label, not part of the index, so no reind
 `a` **or** `b`, not from those carrying both — the filter is a union, and asking for two tags
 widens the corpus. Narrowing to an intersection is not something this filter does; reach for
 `folder` when you mean one place. `exclude_groups` beats `groups` where they overlap, and a tag
-that no folder carries matches nothing at all rather than falling through to everything.
+that no folder carries is refused, `unknown_group`, with the tags there are.
 `blast_radius` takes the same `folder` and `groups` narrowing, which is what makes a structural
 lookup of a common name tractable.
 
 **Groups are folder labels, not document tags**, and the shared word causes real confusion.
-Tagging a *document* is a different mechanism living elsewhere: saved findings carry tags you
-query with `get_knowledge_graph(tags=[…])`, and a note vault has its own tagging outside this
-engine entirely. `groups` never reaches either — it selects whole watched folders.
+Tagging a *document* is a different mechanism: a note vault has its own, outside this engine. `groups` never reaches it — it selects whole watched folders.
 
 The rest of the knobs change the shape of the answer rather than its scope:
 
 | Parameter | What it does |
 |---|---|
-| `prev_next_chunks` | 0–5 neighbouring chunks — the cure for an excerpt that stops mid-thought |
-| `depth` | 1–3 hops along the graph, returning the neighbourhood of a match rather than the match alone |
 | `use_reranker` | on by default; `false` gives the raw fused order — see below for when it earns its place |
-| `autocut` | cuts the tail of the answer at the biggest drop in cross-encoder score, so the answer can be shorter than `limit`. Omitted, it follows the engine's configuration; `false` forces the full list — see below |
+| `autocut` | drops the files the cross-encoder scored below a hundredth of the best one, and only when it is sure of the best, so the answer can be shorter than `limit`. Omitted, it follows the engine's configuration; `false` forces the full list — see below |
 | `include_forgotten` | brings back material deliberately retired — the only way to search what was hidden, and exactly what you want when asking what the corpus *used to* say |
-| `verbose` | the full metadata behind each hit |
+
+The text around an excerpt is read in the file itself: `fetch_file` with the `id` of the hit. `also_at`
+names the lines to begin with, see [response](response.md).
 
 **A knob you do not know about is a knob you do not use.** The common shape of that: four queries,
-one per folder, where one query with a group tag would have done — or reading a whole file because
-the excerpt was cut and the parameter that widens it never came to mind.
+one per folder, where one query with a group tag would have done.
 
 ### The reranker, and why a flat A/B does not mean it is useless
 
@@ -224,17 +240,18 @@ embedder currently gets the order wrong.
 
 ### When the answer is shorter than `limit`
 
-Results the reranker gave no verdict on are not cut by score: nobody judged them.
+When the reranker left some pieces without a verdict, nothing is cut: nobody judged them.
 
-After reranking, the engine looks for the biggest drop in score and cuts the tail behind it, so an
-answer with a clear leader is short and one with several good rows keeps them. It never cuts to
-nothing, and it leaves the set whole when the reranker gave no scores or the biggest drop is small.
+After reranking, when the best score is `0.95` or more, the engine drops the files scored below a
+hundredth of it. Every other file it scored stays, up to `limit`; files it never read stand last and go
+with the dropped ones, and `autocut: false` brings them back. A file scored `0.1`–`0.4` under a sure
+leader is worth opening: when the answer lies in several files, the second half of it often looks like
+that.
 
-**It does not cut on a shaky leader.** When the best score is `0.5` or more and below `0.95`, the
-margin below it cannot tell the rows you need from the tail, so the whole set comes back. With
-`verbose` the answer's `advanced_metrics.autocut` says what happened: `signal` is `rerank` when a
-tail was cut, `none` when nothing was cut, and `unconfirmed` when the leader was too shaky to cut
-on. `unconfirmed` is not a failure: the set is whole, and sorting the tail out is left to you.
+**Under an unsure leader nothing is cut.** Below `0.95` the whole set comes back, and its length says
+nothing about how good it is. Trust the order more than the numbers: right files are found there with
+small scores. When every score is small, open the first two or three; if the answer is not there, ask in
+other words or look in another folder. What was cut off is said in `hint`, `returned: N`.
 
 ### Deciding which to reach for
 
@@ -252,9 +269,9 @@ the area is empty, not that the children were excluded.
 
 **`types` separates kinds of node** — `file` for files, `file_chunk` for pieces of their text, `episode` for memory. Use it when a query is pulling documents into a memory question or the reverse.
 
-**`limit` defaults to the engine's `search.default_limit` (5 unless the configuration sets
-another number), and the default is invisible in the answer.** A result of that size is what the
-parameter did, not what the corpus holds; concluding "there are about five of these" from a
+**`limit` defaults to `search.default_limit` of the engine's `config.yaml` (10 unless it sets another number),
+and the default is invisible in the answer.** A result of that size is what the
+parameter did, not what the corpus holds; concluding "there are about ten of these" from a
 default-sized result is the most common way to be confidently wrong about volume. When the count
 itself is the question, raise the limit or ask a tool that reports totals.
 
@@ -360,8 +377,8 @@ and `unread` says so. The file may have been handed to the parser with nothing t
 name — a form the parser does not record, a comment, or a file the parser gave up on — and then
 `symbol_found_on_disk` is `true` beside empty lists. The scan may have been cut short before it
 began. In both cases `narrowed_by` says by what. Read those fields before reading a zero as "nothing calls this"; `hint` names the reason in
-words, and opens with `NOT FULLY SCANNED` when the answer speaks for part of the folder —
-[response](response.md) § `blast_radius`.
+words: «The name is in no file the map read», «It also stands in N files the map does not read»,
+«The lists are not whole for …» — [response](response.md) § `blast_radius`.
 
 **`scope` disambiguates by class or model**, which is worth knowing in a corpus where the same
 method name lives on many types. Where names are already unique, it does nothing for you.
@@ -405,9 +422,7 @@ second. One axis gives a claim, two give a finding.
 
 ## Deep analysis of one document
 
-For a large file or an unfamiliar module, a research graph gives you neighbouring-chunk context
-that ordinary indexing does not carry. That workflow, and what to do with what you find, lives in
-[research](research.md).
+For a large file or an unfamiliar module, narrow the search to it and read on from the hit in the file itself: [research](research.md).
 
 ## When search comes back empty
 
