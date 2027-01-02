@@ -4,6 +4,33 @@
 
 **Settings.** Keys are added and retired between versions. At start the engine names in its log the keys of your `config.yaml` it did not take. The sample is [config.yaml](../config/default/letapis/config.yaml).
 
+## 27.102.2
+
+Press **Update** in the panel. Your settings, folders and licence stay as they are.
+
+**Update the plugin as well.** Claude Code does it by itself only if you turned auto-update on for the `letapis` marketplace:
+
+```bash
+claude plugin update letapis@letapis
+```
+
+Plugins up to 26.1228.1 describe tools and parameters that this engine does not have, such as `deep_index` and `scope_id`, and your assistant loses a call on each.
+
+### What is new
+
+- **`blast_radius` lists declarations without a body.** A trait method in Rust, an interface method in Go and TypeScript, a protocol method in Swift and a pure virtual method in C++ are among the definitions, each with the type it belongs to.
+- **With `scope`, the definitions in other types are always listed,** in `other_definitions`.
+- **`blast_radius` opens `.mdx` files** and says how many of them contain the name.
+- **Search names the function or section** for a piece of a `.mjs`, `.cjs`, `.mts`, `.cts`, `.cxx`, `.hh`, `.hxx` or `.htm` file.
+
+### What happens after you update
+
+Files with these eight extensions are read again. Until that is done, search answers from the pieces it already has.
+
+### What the engine tells the licence server
+
+The engine sends its version number when it renews the licence: at every start, at a login and before an update. See [licence.md](licence.md#living-with-it-afterwards).
+
 ## 26.1231.2
 
 **The engine is rewritten from the ground up.** It is the same letapis-core: the same name, the same row in the panel, the same `config.yaml`, port, tools and licence. Your assistants' settings stay as they are. Inside, it is one small program written in Rust in place of a large bundle.
